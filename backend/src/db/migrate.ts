@@ -11,15 +11,16 @@ export async function ensureAdminAndSampleQuiz(db: DatabaseAdapter): Promise<voi
   );
 
   let adminId: string;
+  const passwordHash = await bcrypt.hash(config.adminPassword, 10);
   if (existingAdmin.rows.length === 0) {
     adminId = uuidv4();
-    const passwordHash = await bcrypt.hash(config.adminPassword, 10);
     await db.query(
       'INSERT INTO admins (id, username, password_hash, created_at) VALUES ($1, $2, $3, $4)',
       [adminId, config.adminUsername, passwordHash, new Date().toISOString()]
     );
   } else {
     adminId = existingAdmin.rows[0].id;
+    await db.query('UPDATE admins SET password_hash = $1 WHERE id = $2', [passwordHash, adminId]);
   }
 
   // Seed a ready-to-run GenZ – Romeo & Juliet demo quiz if no quizzes exist yet
