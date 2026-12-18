@@ -572,11 +572,19 @@ export function AdminPage() {
                 )}
                 <button
                   onClick={() => runLifecycle('show-leaderboard')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#8DABCF]/40 px-3.5 py-2 text-xs font-bold hover:border-[#FF69AF] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF69AF] px-4 py-2 text-xs font-bold text-[#1c2030] shadow-sm hover:brightness-105 cursor-pointer"
                 >
                   <Trophy className="h-3.5 w-3.5" />
                   Show Leaderboard
                 </button>
+                {(quiz.leaderboardApproved || quiz.status === 'leaderboard') && (
+                  <button
+                    onClick={() => runLifecycle('hide-leaderboard')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#8DABCF]/40 px-3.5 py-2 text-xs font-bold hover:border-[#FF69AF] cursor-pointer"
+                  >
+                    Hide Leaderboard
+                  </button>
+                )}
                 <button
                   onClick={() => runLifecycle('next')}
                   disabled={quiz.currentQuestionIndex + 1 >= quiz.totalQuestions}

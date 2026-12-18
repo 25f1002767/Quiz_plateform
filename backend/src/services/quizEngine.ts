@@ -76,8 +76,8 @@ export class QuizEngine {
     this.clearTimer(quizId);
     const delayMs = Math.max(50, new Date(deadlineIso).getTime() - Date.now());
     const timer = setTimeout(() => {
-      this.closeCurrentQuestion(quizId).catch((err) => {
-        console.error(`[QuizEngine] Failed auto-closing question for quiz ${quizId}:`, err);
+      this.revealAnswer(quizId).catch((err) => {
+        console.error(`[QuizEngine] Failed auto-revealing answer for quiz ${quizId}:`, err);
       });
     }, delayMs);
     this.timers.set(quizId, timer);
@@ -209,8 +209,8 @@ export class QuizEngine {
       }
     }
 
-    const showLeaderboardToParticipant =
-      role !== 'participant' ||
+    const showLeaderboardToPublic =
+      role === 'admin' ||
       quiz.leaderboard_approved ||
       quiz.status === 'ended' ||
       quiz.status === 'leaderboard';
@@ -235,7 +235,7 @@ export class QuizEngine {
       submittedCount,
       totalParticipants: participants.length,
       connectedParticipants: participants.filter((p) => Boolean(p.is_connected)).length,
-      leaderboard: showLeaderboardToParticipant ? leaderboard : [],
+      leaderboard: showLeaderboardToPublic ? leaderboard : [],
       questionStats,
     };
   }
@@ -461,8 +461,26 @@ export class QuizEngine {
     this.clearTimer(quizId);
     const now = new Date().toISOString();
     await this.db.query(
-      "UPDATE quizzes SET status = 'leaderboard', updated_at = $1 WHERE id = $2",
-      [now, quizId]
+      "UPDATE quizzes SET status = 'leaderboard', leaderboard_approved = $1, updated_at = $2 WHERE id = $3",
+      [true, now, quizId]
+    );
+    await this.broadcastRoomState(quizId);
+    return (await this.getQuizById(quizId))!;
+  }
+
+  public async hideLeaderboard(quizId: string): Promise<QuizRecord> {
+    const quiz = await this.getQuizById(quizId);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    const now = new Date().toISOString();
+    const nextStatus =
+      quiz.status === 'leaderboard'
+        ? quiz.current_question_index >= 0
+          ? 'answer_revealed'
+          : 'lobby'
+        : quiz.status;
+    await this.db.query(
+      'UPDATE quizzes SET status = $1, leaderboard_approved = $2, updated_at = $3 WHERE id = $4',
+      [nextStatus, false, now, quizId]
     );
     await this.broadcastRoomState(quizId);
     return (await this.getQuizById(quizId))!;

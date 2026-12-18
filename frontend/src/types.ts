@@ -108,3 +108,14 @@ export interface SubmissionRecord {
   response_time_ms: number;
   submitted_at: string;
 }
+
+export interface PersonalHistoryItem {
+  questionId: string;
+  questionNumber: number;
+  prompt: string;
+  unit: string;
+  yourEstimate: number;
+  actualAnswer: number | null;
+  absDiff: number | null;
+  scoreAwarded: number | null;
+}

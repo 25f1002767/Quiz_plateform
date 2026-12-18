@@ -29,7 +29,7 @@ const createQuizSchema = z.object({
     .max(16)
     .regex(/^[A-Za-z0-9_-]+$/)
     .optional(),
-  leaderboardApproved: z.boolean().optional().default(true),
+  leaderboardApproved: z.boolean().optional().default(false),
   scoringConfig: scoringConfigSchema.optional(),
 });
 
@@ -315,6 +315,7 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
   router.post('/quizzes/:id/close-question', lifecycleAction((id) => engine.closeCurrentQuestion(id)));
   router.post('/quizzes/:id/reveal', lifecycleAction((id) => engine.revealAnswer(id)));
   router.post('/quizzes/:id/show-leaderboard', lifecycleAction((id) => engine.showLeaderboard(id)));
+  router.post('/quizzes/:id/hide-leaderboard', lifecycleAction((id) => engine.hideLeaderboard(id)));
   router.post('/quizzes/:id/next', lifecycleAction((id) => engine.nextQuestion(id)));
   router.post('/quizzes/:id/end', lifecycleAction((id) => engine.endQuiz(id)));
 

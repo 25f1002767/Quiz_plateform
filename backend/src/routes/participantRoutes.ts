@@ -131,10 +131,48 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
       }
     }
 
+    const historyRes = await db.query<{
+      question_id: string;
+      order_index: number;
+      prompt: string;
+      unit: string;
+      correct_answer: number;
+      estimate_value: number;
+      abs_diff: number | null;
+      score_awarded: number | null;
+    }>(
+      `SELECT q.id AS question_id, q.order_index, q.prompt, q.unit, q.correct_answer,
+              s.estimate_value, s.abs_diff, s.score_awarded
+       FROM submissions s
+       JOIN questions q ON q.id = s.question_id
+       WHERE s.participant_id = $1
+       ORDER BY q.order_index ASC`,
+      [participantId]
+    );
+
+    const myHistory = historyRes.rows.map((row) => {
+      const isRevealed =
+        row.score_awarded !== null ||
+        state?.quiz.status === 'ended' ||
+        (state?.quiz.status === 'answer_revealed' &&
+          state?.currentQuestion?.id === row.question_id);
+      return {
+        questionId: row.question_id,
+        questionNumber: Number(row.order_index) + 1,
+        prompt: row.prompt,
+        unit: row.unit,
+        yourEstimate: Number(row.estimate_value),
+        actualAnswer: isRevealed ? Number(row.correct_answer) : null,
+        absDiff: row.abs_diff !== null ? Number(row.abs_diff) : null,
+        scoreAwarded: row.score_awarded !== null ? Number(row.score_awarded) : null,
+      };
+    });
+
     res.json({
       participant: pRes.rows[0],
       state,
       mySubmission,
+      myHistory,
     });
   });
 

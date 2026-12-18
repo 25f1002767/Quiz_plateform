@@ -194,7 +194,13 @@ export function DisplayPage() {
           quiz.status === 'question_closed' ||
           quiz.status === 'answer_revealed') && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-8 shadow-xl flex flex-col justify-between space-y-6">
+            <div
+              className={`${
+                quiz.leaderboardApproved && leaderboard.length > 0
+                  ? 'lg:col-span-7'
+                  : 'lg:col-span-12'
+              } rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-8 shadow-xl flex flex-col justify-between space-y-6`}
+            >
               <div className="flex items-center justify-between">
                 <span className="rounded-full bg-[#FF69AF]/15 px-4 py-1.5 font-mono text-sm font-bold text-[#FF69AF]">
                   Question {quiz.currentQuestionIndex + 1} / {quiz.totalQuestions}
@@ -270,13 +276,15 @@ export function DisplayPage() {
               )}
             </div>
 
-            {/* Live Standings Sidebar */}
-            <div className="lg:col-span-5 space-y-3">
-              <h3 className="font-display text-lg font-bold text-[#1c2030] dark:text-[#F8E9D9]">
-                Top Standings
-              </h3>
-              <LeaderboardView entries={leaderboard.slice(0, 6)} compact />
-            </div>
+            {/* Live Standings Sidebar (only when Admin enables/shows leaderboard) */}
+            {quiz.leaderboardApproved && leaderboard.length > 0 && (
+              <div className="lg:col-span-5 space-y-3">
+                <h3 className="font-display text-lg font-bold text-[#1c2030] dark:text-[#F8E9D9]">
+                  Top Standings
+                </h3>
+                <LeaderboardView entries={leaderboard.slice(0, 6)} compact />
+              </div>
+            )}
           </div>
         )}
 

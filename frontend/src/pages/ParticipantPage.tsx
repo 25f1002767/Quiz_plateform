@@ -17,7 +17,13 @@ import { CountdownRing } from '../components/CountdownRing';
 import { LeaderboardView } from '../components/LeaderboardView';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { apiRequest, WS_BASE } from '../lib/api';
-import { ParticipantProfile, RoomState, SubmissionRecord, TeamType } from '../types';
+import {
+  ParticipantProfile,
+  PersonalHistoryItem,
+  RoomState,
+  SubmissionRecord,
+  TeamType,
+} from '../types';
 
 const TOKEN_KEY = 'margazhi-participant-token';
 
@@ -27,6 +33,7 @@ export function ParticipantPage() {
   const [participant, setParticipant] = useState<ParticipantProfile | null>(null);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [mySubmission, setMySubmission] = useState<SubmissionRecord | null>(null);
+  const [myHistory, setMyHistory] = useState<PersonalHistoryItem[]>([]);
   const [connected, setConnected] = useState(false);
 
   // Join form state
@@ -51,10 +58,12 @@ export function ParticipantPage() {
         participant: ParticipantProfile;
         state: RoomState;
         mySubmission: SubmissionRecord | null;
+        myHistory: PersonalHistoryItem[];
       }>('/api/participant/me', { token: savedToken });
       setParticipant(data.participant);
       setRoomState(data.state);
       setMySubmission(data.mySubmission);
+      setMyHistory(data.myHistory || []);
     } catch {
       localStorage.removeItem(TOKEN_KEY);
       setToken(null);
@@ -69,8 +78,25 @@ export function ParticipantPage() {
     }
   }, [token, restoreSession]);
 
-  // Reset estimate input when question changes
+  // Reset estimate input when question changes, and refresh personal scores when status changes
   const currentQuestionId = roomState?.currentQuestion?.id;
+  const currentStatus = roomState?.quiz.status;
+  useEffect(() => {
+    if (token) {
+      apiRequest<{
+        participant: ParticipantProfile;
+        mySubmission: SubmissionRecord | null;
+        myHistory: PersonalHistoryItem[];
+      }>('/api/participant/me', { token })
+        .then((d) => {
+          setParticipant(d.participant);
+          setMySubmission(d.mySubmission);
+          setMyHistory(d.myHistory || []);
+        })
+        .catch(() => {});
+    }
+  }, [currentStatus, currentQuestionId, token]);
+
   useEffect(() => {
     if (!roomState?.currentQuestion) {
       setMySubmission(null);
@@ -80,12 +106,7 @@ export function ParticipantPage() {
     const mid = Math.round((q.min_value + q.max_value) / 2);
     setEstimateInput(String(mid));
     setSubmitError(null);
-    if (token) {
-      apiRequest<{ mySubmission: SubmissionRecord | null }>('/api/participant/me', { token })
-        .then((d) => setMySubmission(d.mySubmission))
-        .catch(() => {});
-    }
-  }, [currentQuestionId, token]);
+  }, [currentQuestionId]);
 
   // Socket.IO connection + auto-reconnection
   useEffect(() => {
@@ -538,22 +559,32 @@ export function ParticipantPage() {
                       <span className="ml-1 text-xl">{currentQuestion.unit}</span>
                     </div>
                   </div>
-                  {mySubmission && (
+                  {mySubmission ? (
                     <div className="text-right">
                       <div className="text-xs font-semibold uppercase tracking-wider text-[#8DABCF]">
-                        Your Estimate
+                        Your Answer
                       </div>
                       <div className="font-mono text-2xl font-bold text-[#1c2030] dark:text-[#F8E9D9]">
                         {mySubmission.estimate_value}
                         {currentQuestion.unit}
                       </div>
-                      <div className="text-xs font-mono text-emerald-500">
+                      <div className="text-xs font-mono text-[#8DABCF]">
                         Diff: ±
-                        {Math.round(
-                          Math.abs(mySubmission.estimate_value - currentQuestion.correct_answer) *
-                            100
-                        ) / 100}
+                        {mySubmission.abs_diff ??
+                          Math.round(
+                            Math.abs(mySubmission.estimate_value - currentQuestion.correct_answer) *
+                              100
+                          ) / 100}
                       </div>
+                      {mySubmission.score_awarded !== null && (
+                        <div className="mt-1 inline-block rounded-lg bg-emerald-500/15 px-2.5 py-0.5 font-mono text-sm font-bold text-emerald-500">
+                          +{mySubmission.score_awarded} pts
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-right text-xs font-medium text-[#8DABCF]">
+                      No answer submitted before timer ended (+0 pts)
                     </div>
                   )}
                 </div>
@@ -572,30 +603,77 @@ export function ParticipantPage() {
           </div>
         )}
 
-      {/* Leaderboard Section */}
-      {(quiz.status === 'answer_revealed' ||
-        quiz.status === 'leaderboard' ||
-        quiz.status === 'ended') && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-[#FF69AF]" />
-            <h3 className="font-display text-lg font-bold text-[#1c2030] dark:text-[#F8E9D9]">
-              {quiz.status === 'ended' ? 'Final Standings' : 'Live Leaderboard'}
+      {/* Personal Answer History */}
+      {myHistory.length > 0 && quiz.status !== 'lobby' && quiz.status !== 'draft' && (
+        <div className="rounded-2xl border border-[#8DABCF]/25 bg-[#FFFFFF] dark:bg-[#252a3f] p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-base font-bold text-[#1c2030] dark:text-[#F8E9D9]">
+              Your Personal Answers
             </h3>
+            <span className="font-mono text-xs font-bold text-[#FF69AF]">
+              Total: {participant.total_score} pts
+            </span>
           </div>
-          {quiz.leaderboardApproved || quiz.status === 'ended' || quiz.status === 'leaderboard' ? (
+          <div className="divide-y divide-[#8DABCF]/15">
+            {myHistory.map((item) => (
+              <div
+                key={item.questionId}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="font-mono text-xs font-bold text-[#8DABCF] mr-2">
+                    Q{item.questionNumber}
+                  </span>
+                  <span className="text-[#1c2030] dark:text-[#F8E9D9] line-clamp-1">
+                    {item.prompt}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 font-mono text-xs shrink-0">
+                  <span>
+                    You:{' '}
+                    <strong className="text-[#1c2030] dark:text-[#F8E9D9]">
+                      {item.yourEstimate}
+                      {item.unit}
+                    </strong>
+                  </span>
+                  {item.actualAnswer !== null && (
+                    <span>
+                      Actual:{' '}
+                      <strong className="text-[#FF69AF]">
+                        {item.actualAnswer}
+                        {item.unit}
+                      </strong>
+                    </span>
+                  )}
+                  {item.scoreAwarded !== null && (
+                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-500">
+                      +{item.scoreAwarded}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Leaderboard Section (Only shown when Admin approves or triggers Show Leaderboard) */}
+      {(quiz.leaderboardApproved || quiz.status === 'leaderboard' || quiz.status === 'ended') &&
+        leaderboard.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Trophy className="h-5 w-5 text-[#FF69AF]" />
+              <h3 className="font-display text-lg font-bold text-[#1c2030] dark:text-[#F8E9D9]">
+                {quiz.status === 'ended' ? 'Final Standings' : 'Live Leaderboard'}
+              </h3>
+            </div>
             <LeaderboardView
               entries={leaderboard}
               highlightParticipantId={participant.id}
               compact={quiz.status === 'answer_revealed'}
             />
-          ) : (
-            <div className="rounded-2xl border border-[#8DABCF]/25 bg-[#FFFFFF] dark:bg-[#252a3f] p-6 text-center text-sm text-[#8DABCF]">
-              Leaderboard will appear once approved by the administrator.
-            </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
     </div>
   );
 }
