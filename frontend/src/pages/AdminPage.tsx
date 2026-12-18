@@ -21,7 +21,6 @@ import {
   Trophy,
 } from 'lucide-react';
 import { CountdownRing } from '../components/CountdownRing';
-import { JoinQrCard } from '../components/JoinQrCard';
 import { LeaderboardView } from '../components/LeaderboardView';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { apiRequest, getExportUrl, WS_BASE } from '../lib/api';
@@ -244,7 +243,11 @@ export function AdminPage() {
       setSelectedQuizId(data.quiz.id);
       setActiveTab('control');
     } catch (err: any) {
-      setActionError(err.message || 'Failed to duplicate quiz.');
+      setActionError(
+        err?.message === 'Failed to fetch'
+          ? 'Could not reach backend server. Ensure the backend is running or redeployed with the latest code.'
+          : err.message || 'Failed to duplicate quiz.'
+      );
     }
   };
 
@@ -668,17 +671,27 @@ export function AdminPage() {
                   />
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-[#8DABCF]/35 p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
-                  <div className="space-y-2 text-center sm:text-left">
+                <div className="rounded-2xl border border-dashed border-[#8DABCF]/35 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="space-y-1 text-center sm:text-left">
                     <div className="font-display text-lg font-bold">
                       {roomState.totalParticipants} participants joined
                     </div>
                     <p className="text-sm text-[#8DABCF]">
-                      Share this QR code or open the Live Display screen. Participants can scan with
-                      their phone camera to join directly with just their name.
+                      Share Room Code <strong className="font-mono text-[#FF69AF]">{quiz.roomCode}</strong> or click Start Quiz (Q1) when ready.
                     </p>
                   </div>
-                  <JoinQrCard roomCode={quiz.roomCode} size={140} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(
+                        `${window.location.origin}/?room=${encodeURIComponent(quiz.roomCode)}`
+                      );
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#8DABCF]/35 px-4 py-2 text-xs font-bold hover:border-[#FF69AF] cursor-pointer shrink-0"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-[#FF69AF]" />
+                    Copy Join Link
+                  </button>
                 </div>
               )}
             </div>

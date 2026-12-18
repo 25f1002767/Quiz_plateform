@@ -1,9 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
-import { Award, CheckCircle, Monitor, Sparkles, Users } from 'lucide-react';
+import { Award, CheckCircle2, Radio, Sparkles, Tv, Users } from 'lucide-react';
 import { CountdownRing } from '../components/CountdownRing';
-import { JoinQrCard } from '../components/JoinQrCard';
 import { LeaderboardView } from '../components/LeaderboardView';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { apiRequest, WS_BASE } from '../lib/api';
@@ -14,15 +13,18 @@ export function DisplayPage() {
   const navigate = useNavigate();
   const [inputCode, setInputCode] = useState(paramCode || 'MARGAZHI27');
   const [roomState, setRoomState] = useState<RoomState | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const activeCode = (paramCode || 'MARGAZHI27').toUpperCase();
 
   useEffect(() => {
     setError(null);
+    setLoading(true);
     apiRequest<{ state: RoomState }>(`/api/display/${activeCode}`)
       .then((d) => setRoomState(d.state))
-      .catch((err: any) => setError(err.message || 'Room not found.'));
+      .catch((err: any) => setError(err.message || 'Room not found.'))
+      .finally(() => setLoading(false));
 
     const socket: Socket = io(WS_BASE, {
       transports: ['websocket', 'polling'],
@@ -68,11 +70,24 @@ export function DisplayPage() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-20 text-center space-y-3">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FF69AF]/15 text-[#FF69AF] animate-pulse">
+          <Radio className="h-6 w-6" />
+        </div>
+        <p className="font-display text-lg font-semibold text-[#8DABCF]">
+          Connecting to room {activeCode}...
+        </p>
+      </div>
+    );
+  }
+
   if (error || !roomState) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16 text-center space-y-5">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF69AF]/15 text-[#FF69AF]">
-          <Monitor className="h-7 w-7" />
+          <Tv className="h-7 w-7" />
         </div>
         <h1 className="font-display text-2xl font-bold">Audience Live Display</h1>
         {error && <p className="text-sm text-[#FF69AF]">{error}</p>}
@@ -113,21 +128,9 @@ export function DisplayPage() {
         </div>
 
         <div className="flex items-center gap-4">
-          {quiz.status !== 'lobby' && quiz.status !== 'draft' && quiz.status !== 'ended' && (
-            <div className="hidden sm:flex items-center gap-2 rounded-xl border border-[#8DABCF]/30 bg-[#F8E9D9]/50 dark:bg-[#1c2030] p-1.5 pr-3">
-              <JoinQrCard roomCode={quiz.roomCode} size={52} compact />
-              <div className="text-left">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8DABCF]">
-                  Late Join
-                </div>
-                <div className="font-mono text-xs font-bold text-[#FF69AF]">{quiz.roomCode}</div>
-              </div>
-            </div>
-          )}
-
           <div className="rounded-xl border border-[#8DABCF]/30 bg-[#F8E9D9]/50 dark:bg-[#1c2030] px-4 py-2 text-center">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8DABCF]">
-              Join Code
+              Room Code
             </div>
             <div className="font-mono text-lg font-bold tracking-widest text-[#FF69AF]">
               {quiz.roomCode}
@@ -148,12 +151,17 @@ export function DisplayPage() {
       {/* Lobby View */}
       {(quiz.status === 'lobby' || quiz.status === 'draft') && (
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-          <div className="lg:col-span-2 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-8 flex flex-col justify-center items-center text-center shadow-xl space-y-4">
-            <JoinQrCard roomCode={quiz.roomCode} size={210} />
+          <div className="lg:col-span-2 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-8 flex flex-col justify-center items-center text-center shadow-xl space-y-5">
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8DABCF]">
+              Enter Room Code to Join
+            </span>
+            <div className="rounded-2xl bg-[#1c2030] dark:bg-[#F8E9D9] px-8 py-4 font-mono text-4xl font-bold tracking-widest text-[#FF69AF] dark:text-[#1c2030] shadow-lg ring-2 ring-[#FF69AF]/40">
+              {quiz.roomCode}
+            </div>
             <p className="text-sm text-[#1c2030]/75 dark:text-[#F8E9D9]/75">
               {quiz.description}
             </p>
-            <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#8DABCF]">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#8DABCF]/15 px-4 py-1.5 text-sm font-semibold text-[#8DABCF]">
               <Users className="h-4 w-4" />
               {totalParticipants} Teams Ready
             </div>
@@ -221,7 +229,7 @@ export function DisplayPage() {
               <div className="space-y-2">
                 <div className="flex justify-between text-xs font-mono font-semibold text-[#8DABCF]">
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle className="h-4 w-4 text-emerald-500" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                     {submittedCount} of {totalParticipants} submitted
                   </span>
                   <span>

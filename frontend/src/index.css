@@ -9,23 +9,32 @@
   --color-signal-pink: #FF69AF;
   --color-paper-white: #FFFFFF;
 
-  --font-display: "Space Grotesk", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    @apply bg-[#F8E9D9] text-[#1c2030] antialiased transition-colors duration-200;
+    background-color: #F8E9D9;
+    color: #1c2030;
+    @apply antialiased transition-colors duration-200;
+    background-image: radial-gradient(circle at 12% 8%, rgba(255, 105, 175, 0.08), transparent 36%),
+      radial-gradient(circle at 88% 92%, rgba(141, 171, 207, 0.14), transparent 40%);
+    background-attachment: fixed;
   }
 
   .dark body {
-    @apply bg-[#1c2030] text-[#F8E9D9];
+    background-color: #1c2030;
+    color: #F8E9D9;
+    background-image: radial-gradient(circle at 12% 8%, rgba(255, 105, 175, 0.1), transparent 38%),
+      radial-gradient(circle at 88% 92%, rgba(141, 171, 207, 0.12), transparent 42%);
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   .font-mono {
