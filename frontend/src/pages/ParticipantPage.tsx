@@ -38,7 +38,7 @@ export function ParticipantPage() {
 
   // Join form state
   const qrRoomParam = searchParams.get('room')?.trim().toUpperCase() || '';
-  const [roomCode, setRoomCode] = useState(qrRoomParam || 'MARGAZHI27');
+  const [roomCode, setRoomCode] = useState(qrRoomParam);
   const [editingRoomCode, setEditingRoomCode] = useState(!qrRoomParam);
   const [teamType, setTeamType] = useState<TeamType>('solo');
   const [teamName, setTeamName] = useState('');
@@ -47,8 +47,8 @@ export function ParticipantPage() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
-  // Answer input state
-  const [estimateInput, setEstimateInput] = useState<string>('50');
+  // Answer input state (starts empty, no pre-filled default value)
+  const [estimateInput, setEstimateInput] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -98,13 +98,8 @@ export function ParticipantPage() {
   }, [currentStatus, currentQuestionId, token]);
 
   useEffect(() => {
-    if (!roomState?.currentQuestion) {
-      setMySubmission(null);
-      return;
-    }
-    const q = roomState.currentQuestion;
-    const mid = Math.round((q.min_value + q.max_value) / 2);
-    setEstimateInput(String(mid));
+    setMySubmission(null);
+    setEstimateInput('');
     setSubmitError(null);
   }, [currentQuestionId]);
 
@@ -190,6 +185,10 @@ export function ParticipantPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!token || !roomState?.currentQuestion) return;
+    if (estimateInput.trim() === '') {
+      setSubmitError('Please enter your estimate.');
+      return;
+    }
     const val = Number(estimateInput);
     if (!Number.isFinite(val)) {
       setSubmitError('Please enter a valid number.');
@@ -366,6 +365,8 @@ export function ParticipantPage() {
 
   const { quiz, currentQuestion, leaderboard } = roomState;
   const selfEntry = leaderboard.find((e) => e.participantId === participant.id);
+  const myScore = selfEntry ? selfEntry.totalScore : Number(participant.total_score ?? 0);
+  const myRank = selfEntry ? selfEntry.rank : Number(participant.current_rank ?? 0);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 sm:py-8 space-y-6">
@@ -384,7 +385,8 @@ export function ParticipantPage() {
               {participant.team_name}
             </div>
             <div className="text-xs text-[#8DABCF] font-mono">
-              Room {quiz.roomCode} · {selfEntry ? `${selfEntry.totalScore} pts (#${selfEntry.rank})` : 'Ready'}
+              Room {quiz.roomCode} · {myScore.toLocaleString()} pts
+              {myRank > 0 ? ` · Rank #${myRank} of ${roomState.totalParticipants}` : ''}
             </div>
           </div>
         </div>
@@ -458,7 +460,7 @@ export function ParticipantPage() {
             </h2>
 
             {/* Submission Form */}
-            {quiz.status === 'question_active' && !mySubmission && !countdown.isExpired && (
+            {quiz.status === 'question_active' && !mySubmission && (
               <form onSubmit={handleSubmit} className="space-y-5 pt-2">
                 {currentQuestion.question_type === 'percentage' && (
                   <div className="space-y-2">
@@ -467,7 +469,11 @@ export function ParticipantPage() {
                       min={currentQuestion.min_value}
                       max={currentQuestion.max_value}
                       step={1}
-                      value={Number(estimateInput) || 0}
+                      value={
+                        estimateInput === ''
+                          ? Math.round((currentQuestion.min_value + currentQuestion.max_value) / 2)
+                          : Number(estimateInput)
+                      }
                       onChange={(e) => setEstimateInput(e.target.value)}
                       className="w-full accent-[#FF69AF] cursor-pointer"
                     />
@@ -484,9 +490,11 @@ export function ParticipantPage() {
                     <input
                       type="number"
                       step="any"
+                      inputMode="decimal"
                       min={currentQuestion.min_value}
                       max={currentQuestion.max_value}
                       required
+                      placeholder={`${currentQuestion.min_value} – ${currentQuestion.max_value}`}
                       value={estimateInput}
                       onChange={(e) => setEstimateInput(e.target.value)}
                       className="w-full rounded-2xl border-2 border-[#8DABCF]/40 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-3.5 pr-16 font-mono text-2xl font-bold text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
@@ -589,13 +597,19 @@ export function ParticipantPage() {
                   )}
                 </div>
                 {roomState.questionStats?.closestTeam && (
-                  <div className="border-t border-[#8DABCF]/20 pt-3 text-xs text-[#1c2030]/80 dark:text-[#F8E9D9]/80">
-                    Closest guess:{' '}
-                    <span className="font-bold text-[#FF69AF]">
-                      {roomState.questionStats.closestTeam.teamName}
-                    </span>{' '}
-                    ({roomState.questionStats.closestTeam.estimate}
-                    {currentQuestion.unit}, ±{roomState.questionStats.closestTeam.absDiff})
+                  <div className="border-t border-[#8DABCF]/20 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#1c2030]/80 dark:text-[#F8E9D9]/80">
+                    <span>
+                      Closest guess:{' '}
+                      <span className="font-bold text-[#FF69AF]">
+                        {roomState.questionStats.closestTeam.teamName}
+                      </span>{' '}
+                      ({roomState.questionStats.closestTeam.estimate}
+                      {currentQuestion.unit}, ±{roomState.questionStats.closestTeam.absDiff})
+                    </span>
+                    <span className="font-mono font-bold text-[#8DABCF]">
+                      Your Standing: {myScore.toLocaleString()} pts
+                      {myRank > 0 ? ` (Rank #${myRank}/${roomState.totalParticipants})` : ''}
+                    </span>
                   </div>
                 )}
               </div>
@@ -644,6 +658,9 @@ export function ParticipantPage() {
                         {item.unit}
                       </strong>
                     </span>
+                  )}
+                  {item.absDiff !== null && (
+                    <span className="text-[#8DABCF]">±{item.absDiff}</span>
                   )}
                   {item.scoreAwarded !== null && (
                     <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-500">

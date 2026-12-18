@@ -189,6 +189,67 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
     res.json({ deleted: true });
   });
 
+  router.post('/quizzes/:id/duplicate', async (req, res) => {
+    const source = await engine.getQuizById(req.params.id);
+    if (!source) {
+      res.status(404).json({ error: 'QUIZ_NOT_FOUND' });
+      return;
+    }
+
+    let newCode = generateRoomCode();
+    while (await engine.getQuizByRoomCode(newCode)) {
+      newCode = generateRoomCode();
+    }
+
+    const newQuizId = uuidv4();
+    const now = new Date().toISOString();
+    const adminId = req.auth?.role === 'admin' ? req.auth.adminId : source.created_by;
+
+    await db.query(
+      `INSERT INTO quizzes (
+        id, title, description, room_code, status, current_question_index,
+        leaderboard_approved, scoring_config, created_by, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, 'lobby', -1, $5, $6, $7, $8, $9)`,
+      [
+        newQuizId,
+        `${source.title} (Copy)`,
+        source.description,
+        newCode,
+        false,
+        JSON.stringify(source.scoring_config),
+        adminId,
+        now,
+        now,
+      ]
+    );
+
+    const sourceQuestions = await engine.getQuestions(source.id);
+    for (const q of sourceQuestions) {
+      await db.query(
+        `INSERT INTO questions (
+          id, quiz_id, order_index, prompt, question_type, correct_answer,
+          min_value, max_value, unit, time_limit_seconds, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          uuidv4(),
+          newQuizId,
+          q.order_index,
+          q.prompt,
+          q.question_type,
+          q.correct_answer,
+          q.min_value,
+          q.max_value,
+          q.unit,
+          q.time_limit_seconds,
+          now,
+        ]
+      );
+    }
+
+    const state = await engine.buildRoomState(newQuizId, 'admin');
+    res.status(201).json({ quiz: state?.quiz, state });
+  });
+
   router.post('/quizzes/:id/questions', async (req, res) => {
     const parsed = questionSchema.safeParse(req.body);
     if (!parsed.success) {

@@ -316,11 +316,12 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     assert.equal(dupA.status, 409);
     assert.equal(dupA.data.error, 'DUPLICATE_SUBMISSION');
 
-    // 11. Reconnection after temporary disconnect restores session & submission
+    // 11. Reconnection after temporary disconnect restores session & submission + history
     socketA.disconnect();
     const meRes = await api('/api/participant/me', { token: tokenA });
     assert.equal(meRes.status, 200);
     assert.equal(meRes.data.mySubmission.estimate_value, 63);
+    assert.equal(meRes.data.myHistory.length, 1);
 
     // 12. Admin reveals answer & scores
     const revealRes = await api(`/api/admin/quizzes/${quizId}/reveal`, {
@@ -330,6 +331,21 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     assert.equal(revealRes.status, 200);
     assert.equal(revealRes.data.state.quiz.status, 'answer_revealed');
     assert.equal(revealRes.data.state.currentQuestion.correct_answer, 65);
+
+    // Participant sees personal rank & score even if global leaderboard is hidden
+    const meAfterReveal = await api('/api/participant/me', { token: tokenA });
+    assert.equal(meAfterReveal.data.participant.current_rank, 1);
+    assert.ok(meAfterReveal.data.participant.total_score > 0);
+    assert.equal(meAfterReveal.data.myHistory[0].actualAnswer, 65);
+
+    // Copy / Duplicate Quiz creates fresh room with same questions
+    const dupQuizRes = await api(`/api/admin/quizzes/${quizId}/duplicate`, {
+      method: 'POST',
+      token: adminToken,
+    });
+    assert.equal(dupQuizRes.status, 201);
+    assert.equal(dupQuizRes.data.quiz.totalQuestions, 2);
+    assert.notEqual(dupQuizRes.data.quiz.roomCode, 'TEST27');
 
     const lb = revealRes.data.state.leaderboard;
     assert.equal(lb[0].teamName, 'TeamA_Solo');

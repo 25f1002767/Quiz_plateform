@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
 import {
   CheckSquare,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -57,7 +58,7 @@ interface AdminSubmissionRow {
 
 export function AdminPage() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(ADMIN_TOKEN_KEY));
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -77,14 +78,15 @@ export function AdminPage() {
   const [newQuizDesc, setNewQuizDesc] = useState('');
   const [newQuizCode, setNewQuizCode] = useState('');
 
-  // Add Question Form
+  // Add Question Form (no default correct answer)
   const [qPrompt, setQPrompt] = useState('');
   const [qType, setQType] = useState<QuestionType>('percentage');
-  const [qCorrect, setQCorrect] = useState('65');
+  const [qCorrect, setQCorrect] = useState('');
   const [qMin, setQMin] = useState('0');
   const [qMax, setQMax] = useState('100');
   const [qUnit, setQUnit] = useState('%');
   const [qTimer, setQTimer] = useState('30');
+  const [historyQuestionId, setHistoryQuestionId] = useState<string>('');
 
   // Scoring Config Form
   const [scoringDraft, setScoringDraft] = useState<ScoringConfig | null>(null);
@@ -228,6 +230,33 @@ export function AdminPage() {
     } catch (err: any) {
       setActionError(err.message || 'Failed to create quiz.');
     }
+  };
+
+  const handleDuplicateQuiz = async () => {
+    if (!token || !selectedQuizId) return;
+    setActionError(null);
+    try {
+      const data = await apiRequest<{ quiz: { id: string } }>(
+        `/api/admin/quizzes/${selectedQuizId}/duplicate`,
+        { method: 'POST', token }
+      );
+      await loadQuizzes();
+      setSelectedQuizId(data.quiz.id);
+      setActiveTab('control');
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to duplicate quiz.');
+    }
+  };
+
+  const handleLoadQuestionHistory = async (qId: string) => {
+    setHistoryQuestionId(qId);
+    if (!token || !selectedQuizId) return;
+    const query = qId ? `?questionId=${encodeURIComponent(qId)}` : '';
+    const subData = await apiRequest<{ submissions: AdminSubmissionRow[] }>(
+      `/api/admin/quizzes/${selectedQuizId}/submissions${query}`,
+      { token }
+    );
+    setSubmissions(subData.submissions);
   };
 
   const handleAddQuestion = async (e: FormEvent) => {
@@ -378,6 +407,17 @@ export function AdminPage() {
             <Plus className="h-4 w-4" />
             New Quiz
           </button>
+
+          {quiz && (
+            <button
+              onClick={handleDuplicateQuiz}
+              title="Copy this quiz and all its questions into a fresh room"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#8DABCF]/30 px-3.5 py-2 text-xs font-bold text-[#1c2030] dark:text-[#F8E9D9] hover:border-[#FF69AF] cursor-pointer"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy Quiz
+            </button>
+          )}
 
           {quiz && (
             <Link
@@ -644,11 +684,27 @@ export function AdminPage() {
             </div>
           </div>
 
-          {/* Real-time Submissions Monitor */}
-          <div className="lg:col-span-5 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-6 shadow-md">
-            <h3 className="font-display text-lg font-bold mb-3">
-              Live Submissions ({submissions.length})
-            </h3>
+          {/* Real-time Submissions & Question History */}
+          <div className="lg:col-span-5 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-6 shadow-md space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold">
+                Submissions ({submissions.length})
+              </h3>
+              {questions.length > 0 && (
+                <select
+                  value={historyQuestionId}
+                  onChange={(e) => handleLoadQuestionHistory(e.target.value)}
+                  className="rounded-lg border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-1 text-xs font-mono"
+                >
+                  <option value="">Active Question</option>
+                  {questions.map((q, idx) => (
+                    <option key={q.id} value={q.id}>
+                      Q{idx + 1} History
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
             {submissions.length === 0 ? (
               <p className="text-sm text-[#8DABCF] py-8 text-center">
                 No submissions for the active question yet.

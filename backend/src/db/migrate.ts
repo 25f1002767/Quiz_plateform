@@ -43,7 +43,7 @@ export async function ensureAdminAndSampleQuiz(db: DatabaseAdapter): Promise<voi
         'MARGAZHI27',
         'lobby',
         -1,
-        true,
+        false,
         JSON.stringify(DEFAULT_SCORING_CONFIG),
         adminId,
         now,
