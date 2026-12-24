@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
     question_started_at TIMESTAMPTZ,
     question_deadline_at TIMESTAMPTZ,
     remaining_seconds_on_pause DOUBLE PRECISION,
-    leaderboard_approved BOOLEAN NOT NULL DEFAULT TRUE,
+    leaderboard_approved BOOLEAN NOT NULL DEFAULT FALSE,
     scoring_config JSONB NOT NULL DEFAULT '{"formula":"linear","maxPoints":1000,"maxError":50,"exactBonus":100,"decayScale":15,"speedTieBreaker":true,"speedBonusMax":50}'::jsonb,
     created_by UUID REFERENCES admins(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -81,5 +81,6 @@ CREATE TABLE IF NOT EXISTS submissions (
 CREATE INDEX IF NOT EXISTS idx_quizzes_room_code ON quizzes(room_code);
 CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
 CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
 CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);

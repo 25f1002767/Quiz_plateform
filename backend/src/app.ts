@@ -30,7 +30,10 @@ export async function createApp(options?: { sqlitePath?: string }): Promise<AppI
   const app = express();
   const httpServer = http.createServer(app);
 
-  const allowedOrigins = config.corsOrigin.split(',').map((s) => s.trim());
+  const allowedOrigins = config.corsOrigin
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
   const corsOptions = {
     origin: allowedOrigins.includes('*') ? true : allowedOrigins,
     credentials: true,
@@ -38,8 +41,8 @@ export async function createApp(options?: { sqlitePath?: string }): Promise<AppI
 
   const io = new SocketIOServer(httpServer, {
     cors: corsOptions,
-    pingInterval: 10000,
-    pingTimeout: 5000,
+    pingInterval: 25000,
+    pingTimeout: 20000,
   });
 
   const engine = new QuizEngine(db, io);
@@ -102,10 +105,12 @@ export async function createApp(options?: { sqlitePath?: string }): Promise<AppI
           joinedQuizId = quiz.id;
           socket.join(`quiz:${quiz.room_code}:${joinedRole}`);
 
-          const state = await engine.buildRoomState(quiz.id, joinedRole);
+          const state = await engine.buildRoomState(quiz.id, joinedRole, {
+            leaderboardLimit: joinedRole === 'admin' ? 100 : 50,
+          });
           ack?.({ ok: true, state });
           if (joinedRole === 'participant') {
-            await engine.broadcastRoomState(quiz.id);
+            engine.scheduleCountsBroadcast(quiz.id);
           }
         } catch {
           ack?.({ ok: false, error: 'JOIN_FAILED' });
@@ -120,7 +125,7 @@ export async function createApp(options?: { sqlitePath?: string }): Promise<AppI
             'UPDATE participants SET is_connected = $1, last_seen_at = $2 WHERE id = $3',
             [false, new Date().toISOString(), joinedParticipantId]
           );
-          await engine.broadcastRoomState(joinedQuizId);
+          engine.scheduleCountsBroadcast(joinedQuizId);
         } catch {
           // ignore disconnect cleanup errors
         }

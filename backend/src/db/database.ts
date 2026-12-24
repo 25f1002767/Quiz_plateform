@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { config } from '../config.js';
 
 export interface QueryResult<T = Record<string, unknown>> {
@@ -13,9 +13,21 @@ export interface DatabaseAdapter {
   client: 'postgres' | 'sqlite';
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResult<T>>;
   execute(sql: string, params?: unknown[]): Promise<void>;
+  transaction<T>(fn: (tx: DatabaseAdapter) => Promise<T>): Promise<T>;
   initSchema(): Promise<void>;
   healthCheck(): Promise<boolean>;
   close(): Promise<void>;
+}
+
+export function isUniqueConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  return (
+    e.code === '23505' ||
+    e.code === 'ERR_SQLITE_ERROR' && Boolean(e.message?.includes('UNIQUE constraint failed')) ||
+    Boolean(e.message?.includes('UNIQUE constraint failed')) ||
+    Boolean(e.message?.includes('duplicate key value'))
+  );
 }
 
 /**
@@ -72,6 +84,22 @@ class SqliteAdapter implements DatabaseAdapter {
       return;
     }
     await this.query(sql, params);
+  }
+
+  async transaction<T>(fn: (tx: DatabaseAdapter) => Promise<T>): Promise<T> {
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const result = await fn(this);
+      this.db.exec('COMMIT;');
+      return result;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK;');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
   }
 
   async initSchema(): Promise<void> {
@@ -151,6 +179,8 @@ class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_quizzes_room_code ON quizzes(room_code);
       CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
       CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
       CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);
     `);
@@ -174,7 +204,9 @@ class PostgresAdapter implements DatabaseAdapter {
     this.pool = new Pool({
       connectionString: databaseUrl,
       ssl: config.isProd ? { rejectUnauthorized: false } : undefined,
-      max: 20,
+      max: Number(process.env.PG_POOL_MAX || 50),
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
     });
   }
 
@@ -191,6 +223,35 @@ class PostgresAdapter implements DatabaseAdapter {
 
   async execute(sql: string, params: unknown[] = []): Promise<void> {
     await this.pool.query(sql, params);
+  }
+
+  async transaction<T>(fn: (tx: DatabaseAdapter) => Promise<T>): Promise<T> {
+    const client: PoolClient = await this.pool.connect();
+    const txAdapter: DatabaseAdapter = {
+      client: 'postgres',
+      query: async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => {
+        const res = await client.query(sql, params);
+        return { rows: res.rows as R[], rowCount: res.rowCount ?? res.rows.length };
+      },
+      execute: async (sql: string, params: unknown[] = []) => {
+        await client.query(sql, params);
+      },
+      transaction: async <R>(nested: (t: DatabaseAdapter) => Promise<R>) => nested(txAdapter),
+      initSchema: async () => {},
+      healthCheck: async () => true,
+      close: async () => {},
+    };
+    try {
+      await client.query('BEGIN');
+      const result = await fn(txAdapter);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async initSchema(): Promise<void> {
@@ -270,6 +331,8 @@ class PostgresAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_quizzes_room_code ON quizzes(room_code);
       CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
       CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
       CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);
     `);

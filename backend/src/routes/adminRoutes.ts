@@ -178,6 +178,7 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
       ]
     );
 
+    engine.invalidateQuizCache(quiz.id, quiz.room_code);
     await engine.broadcastRoomState(quiz.id);
     const state = await engine.buildRoomState(quiz.id, 'admin');
     res.json({ state });
@@ -185,6 +186,8 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
 
   router.delete('/quizzes/:id', async (req, res) => {
     engine.clearTimer(req.params.id);
+    engine.clearCountsTimer(req.params.id);
+    engine.invalidateQuizCache(req.params.id);
     await db.query('DELETE FROM quizzes WHERE id = $1', [req.params.id]);
     res.json({ deleted: true });
   });
@@ -301,6 +304,7 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
     );
 
     const created = await db.query<QuestionRecord>('SELECT * FROM questions WHERE id = $1', [id]);
+    engine.invalidateQuizCache(quiz.id, quiz.room_code);
     await engine.broadcastRoomState(quiz.id);
     res.status(201).json({ question: created.rows[0] });
   });
@@ -341,6 +345,7 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
     );
 
     const updated = await db.query<QuestionRecord>('SELECT * FROM questions WHERE id = $1', [q.id]);
+    engine.invalidateQuizCache(req.params.id);
     await engine.broadcastRoomState(req.params.id);
     res.json({ question: updated.rows[0] });
   });
@@ -354,6 +359,7 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
     for (let i = 0; i < remaining.length; i++) {
       await db.query('UPDATE questions SET order_index = $1 WHERE id = $2', [i, remaining[i].id]);
     }
+    engine.invalidateQuizCache(req.params.id);
     await engine.broadcastRoomState(req.params.id);
     res.json({ deleted: true });
   });

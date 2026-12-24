@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
-import { DatabaseAdapter } from '../db/database.js';
+import { DatabaseAdapter, isUniqueConstraintError } from '../db/database.js';
 import { requireParticipant, signParticipantToken } from '../middleware/auth.js';
 import { QuizEngine } from '../services/quizEngine.js';
 import { ParticipantRecord, SubmissionRecord } from '../types.js';
@@ -67,24 +67,35 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     const sessionToken = uuidv4();
     const now = new Date().toISOString();
 
-    await db.query(
-      `INSERT INTO participants (
-        id, quiz_id, team_name, team_type, member_1_name, member_2_name,
-        session_token, is_connected, joined_at, last_seen_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        participantId,
-        quiz.id,
-        teamName.trim(),
-        teamType,
-        member1Name.trim(),
-        teamType === 'duo' ? member2Name!.trim() : null,
-        sessionToken,
-        true,
-        now,
-        now,
-      ]
-    );
+    try {
+      await db.query(
+        `INSERT INTO participants (
+          id, quiz_id, team_name, team_type, member_1_name, member_2_name,
+          session_token, is_connected, joined_at, last_seen_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          participantId,
+          quiz.id,
+          teamName.trim(),
+          teamType,
+          member1Name.trim(),
+          teamType === 'duo' ? member2Name!.trim() : null,
+          sessionToken,
+          true,
+          now,
+          now,
+        ]
+      );
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        res.status(409).json({
+          error: 'TEAM_NAME_TAKEN',
+          message: 'A participant or team with this name already exists in the room.',
+        });
+        return;
+      }
+      throw err;
+    }
 
     const token = signParticipantToken(participantId, quiz.id, teamName.trim());
     const participantRes = await db.query<ParticipantRecord>(
@@ -92,8 +103,8 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
       [participantId]
     );
 
-    await engine.broadcastRoomState(quiz.id);
-    const state = await engine.buildRoomState(quiz.id, 'participant');
+    engine.scheduleCountsBroadcast(quiz.id);
+    const state = await engine.buildRoomState(quiz.id, 'participant', { leaderboardLimit: 50 });
 
     res.status(201).json({
       token,

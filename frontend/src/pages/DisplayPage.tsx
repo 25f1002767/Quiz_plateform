@@ -50,6 +50,18 @@ export function DisplayPage() {
       setRoomState(nextState);
     });
 
+    socket.on(
+      'quiz:counts',
+      (counts: {
+        submittedCount: number;
+        totalParticipants: number;
+        connectedParticipants: number;
+        serverTime: string;
+      }) => {
+        setRoomState((prev) => (prev ? { ...prev, ...counts } : prev));
+      }
+    );
+
     return () => {
       socket.disconnect();
     };
