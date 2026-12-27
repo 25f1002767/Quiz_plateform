@@ -114,6 +114,12 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     const sessionToken = uuidv4();
     const now = new Date().toISOString();
 
+    // Remove any previous 'left' entry for this same participant so they move from Left -> Live cleanly
+    await db.query(
+      'DELETE FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2) AND LOWER(member_1_name) = LOWER($3) AND has_left',
+      [quiz.id, teamName.trim(), member1Name.trim()]
+    );
+
     try {
       await db.query(
         `INSERT INTO participants (
@@ -250,6 +256,11 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     if (pRes.rows.length > 0) {
       const leaving = pRes.rows[0];
       const now = new Date().toISOString();
+      // Keep only one 'left' record per participant
+      await db.query(
+        'DELETE FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2) AND LOWER(member_1_name) = LOWER($3) AND has_left',
+        [quizId, leaving.team_name, leaving.member_1_name]
+      );
       await db.query(
         'UPDATE participants SET has_left = $1, is_connected = $2, left_at = $3 WHERE id = $4',
         [true, false, now, participantId]

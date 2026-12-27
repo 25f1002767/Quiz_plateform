@@ -236,18 +236,33 @@ export class QuizEngine {
       'SELECT * FROM participants WHERE quiz_id = $1 ORDER BY has_left ASC, joined_at ASC',
       [quizId]
     );
-    return res.rows.map((p) => ({
-      id: p.id,
-      teamName: p.team_name,
-      teamType: p.team_type,
-      memberName: p.member_1_name,
-      partnerName: p.member_2_name,
-      teamCode: p.team_code ?? null,
-      isConnected: Boolean(p.is_connected),
-      hasLeft: Boolean(p.has_left),
-      joinedAt: p.joined_at,
-      leftAt: p.left_at ?? null,
-    }));
+    const activeKeys = new Set<string>();
+    const leftSeen = new Set<string>();
+    const entries: ParticipantRosterEntry[] = [];
+
+    for (const p of res.rows) {
+      const key = `${p.team_name.trim().toLowerCase()}::${p.member_1_name.trim().toLowerCase()}`;
+      const isLeft = Boolean(p.has_left);
+      if (!isLeft) {
+        activeKeys.add(key);
+      } else {
+        if (activeKeys.has(key) || leftSeen.has(key)) continue;
+        leftSeen.add(key);
+      }
+      entries.push({
+        id: p.id,
+        teamName: p.team_name,
+        teamType: p.team_type,
+        memberName: p.member_1_name,
+        partnerName: p.member_2_name,
+        teamCode: p.team_code ?? null,
+        isConnected: Boolean(p.is_connected),
+        hasLeft: isLeft,
+        joinedAt: p.joined_at,
+        leftAt: p.left_at ?? null,
+      });
+    }
+    return entries;
   }
 
   public async getLeaderboard(quizId: string): Promise<LeaderboardEntry[]> {

@@ -39,7 +39,7 @@ export function ParticipantPage() {
 
   // Join form state
   const qrRoomParam = searchParams.get('room')?.trim().toUpperCase() || '';
-  const [roomCode, setRoomCode] = useState(qrRoomParam);
+  const [roomCode, setRoomCode] = useState(qrRoomParam || 'MARGAZHI27');
   const [editingRoomCode, setEditingRoomCode] = useState(!qrRoomParam);
   const [teamType, setTeamType] = useState<TeamType>('solo');
   const [teamName, setTeamName] = useState('');
@@ -281,7 +281,7 @@ export function ParticipantPage() {
                   type="text"
                   required
                   value={roomCode}
-                  onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                  onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
                   placeholder="e.g. MARGAZHI27"
                   className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-3 font-mono text-base font-bold tracking-widest text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
                 />
