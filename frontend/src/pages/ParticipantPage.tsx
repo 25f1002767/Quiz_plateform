@@ -43,6 +43,7 @@ export function ParticipantPage() {
   const [teamType, setTeamType] = useState<TeamType>('solo');
   const [teamName, setTeamName] = useState('');
   const [member1Name, setMember1Name] = useState('');
+  const [teamCodeInput, setTeamCodeInput] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
@@ -179,6 +180,7 @@ export function ParticipantPage() {
           teamName: trimmedTeam,
           teamType,
           member1Name: teamType === 'solo' ? trimmedTeam : member1Name.trim(),
+          teamCode: teamType === 'duo' && teamCodeInput.trim() ? teamCodeInput.trim() : undefined,
         }),
       });
       localStorage.setItem(TOKEN_KEY, data.token);
@@ -332,22 +334,39 @@ export function ParticipantPage() {
             </div>
 
             {teamType === 'duo' && (
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#8DABCF] mb-1.5">
-                  Your Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={member1Name}
-                  onChange={(e) => setMember1Name(e.target.value)}
-                  placeholder="Enter your name"
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-3 text-base text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
-                />
-                <p className="text-xs text-[#8DABCF]">
-                  Both teammates enter the exact same <strong>Team Name</strong> on their own
-                  devices. Your question scores are automatically averaged!
-                </p>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#8DABCF] mb-1.5">
+                    Your Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={member1Name}
+                    onChange={(e) => setMember1Name(e.target.value)}
+                    placeholder="Enter your name"
+                    className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-3 text-base text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#8DABCF] mb-1.5">
+                    4-Digit Team PIN (Numbers Only)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{4,6}"
+                    maxLength={6}
+                    value={teamCodeInput}
+                    onChange={(e) => setTeamCodeInput(e.target.value.replace(/\D/g, ''))}
+                    placeholder="e.g. 4829 (leave blank to auto-create)"
+                    className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-2.5 font-mono text-base tracking-widest text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
+                  />
+                  <p className="mt-1.5 text-xs text-[#8DABCF]">
+                    Max 2 members per team. Share your <strong>Team Name</strong> &amp;{' '}
+                    <strong>4-digit PIN</strong> with your partner so only they can join.
+                  </p>
+                </div>
               </div>
             )}
 
@@ -394,7 +413,12 @@ export function ParticipantPage() {
               {participant.team_name}
             </div>
             <div className="text-xs text-[#8DABCF] font-mono">
-              Room {quiz.roomCode} · {myScore.toLocaleString()} pts
+              Room {quiz.roomCode}
+              {participant.team_type === 'duo' && participant.team_code
+                ? ` · Team PIN: ${participant.team_code}`
+                : ''}
+              {' · '}
+              {myScore.toLocaleString()} pts
               {myRank > 0 ? ` · Rank #${myRank} of ${roomState.totalParticipants}` : ''}
             </div>
           </div>

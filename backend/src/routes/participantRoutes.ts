@@ -12,6 +12,7 @@ const joinSchema = z.object({
   teamType: z.enum(['solo', 'duo']),
   member1Name: z.string().min(2).max(100),
   member2Name: z.string().max(100).optional(),
+  teamCode: z.string().max(16).optional(),
 });
 
 const submitSchema = z.object({
@@ -28,7 +29,7 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
       return;
     }
 
-    const { roomCode, teamName, teamType, member1Name, member2Name } = parsed.data;
+    const { roomCode, teamName, teamType, member1Name, member2Name, teamCode } = parsed.data;
 
     const quiz = await engine.getQuizByRoomCode(roomCode);
     if (!quiz) {
@@ -51,6 +52,7 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
 
     let teamSlot = 1;
     let resolvedMember2: string | null = null;
+    let resolvedTeamCode: string | null = null;
 
     if (teamType === 'solo') {
       if (existingTeam.rows.length > 0) {
@@ -61,7 +63,7 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
         return;
       }
     } else {
-      // Duo team: up to 2 members can join with the same teamName from separate devices
+      // Duo team: up to 2 members can join with the same teamName + numerical teamCode
       if (existingTeam.rows.some((r) => r.team_type === 'solo')) {
         res.status(409).json({
           error: 'TEAM_NAME_TAKEN',
@@ -78,14 +80,32 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
       }
       if (existingTeam.rows.length === 1) {
         const slot1 = existingTeam.rows[0];
+        const providedCode = (teamCode || '').trim();
+        if (slot1.team_code && providedCode !== slot1.team_code) {
+          res.status(403).json({
+            error: 'INVALID_TEAM_CODE',
+            message: 'Invalid numerical Team Code. Ask your partner for the 4-digit Team Code.',
+          });
+          return;
+        }
         teamSlot = 2;
+        resolvedTeamCode = slot1.team_code || null;
         resolvedMember2 = slot1.member_1_name;
         await db.query('UPDATE participants SET member_2_name = $1 WHERE id = $2', [
           member1Name.trim(),
           slot1.id,
         ]);
       } else {
+        const providedCode = (teamCode || '').trim();
+        if (providedCode && !/^\d{4,6}$/.test(providedCode)) {
+          res.status(400).json({
+            error: 'INVALID_TEAM_CODE_FORMAT',
+            message: 'Team Code must be a 4-digit number (e.g. 4829).',
+          });
+          return;
+        }
         teamSlot = 1;
+        resolvedTeamCode = providedCode || String(Math.floor(1000 + Math.random() * 9000));
         resolvedMember2 = member2Name?.trim() || null;
       }
     }
@@ -97,15 +117,16 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     try {
       await db.query(
         `INSERT INTO participants (
-          id, quiz_id, team_name, team_type, team_slot, member_1_name, member_2_name,
+          id, quiz_id, team_name, team_type, team_slot, team_code, member_1_name, member_2_name,
           session_token, is_connected, joined_at, last_seen_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           participantId,
           quiz.id,
           teamName.trim(),
           teamType,
           teamSlot,
+          resolvedTeamCode,
           member1Name.trim(),
           resolvedMember2,
           sessionToken,

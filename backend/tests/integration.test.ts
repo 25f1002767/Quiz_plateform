@@ -210,7 +210,23 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     assert.equal(joinB1.status, 201);
     assert.equal(joinC.status, 201);
 
-    // Second Duo teammate joins the same teamName on their own device
+    const teamCodeB = joinB1.data.participant.team_code;
+    assert.ok(/^\d{4}$/.test(teamCodeB));
+
+    // Stranger with wrong numerical team code cannot join TeamB_Duo
+    const wrongCodeJoin = await api('/api/participant/join', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomCode: 'TEST27',
+        teamName: 'TeamB_Duo',
+        teamType: 'duo',
+        member1Name: 'Intruder',
+        teamCode: '0000',
+      }),
+    });
+    assert.equal(wrongCodeJoin.status, 403);
+
+    // Second Duo teammate joins the same teamName with the matching 4-digit numerical Team Code
     const joinB2 = await api('/api/participant/join', {
       method: 'POST',
       body: JSON.stringify({
@@ -218,6 +234,7 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
         teamName: 'TeamB_Duo',
         teamType: 'duo',
         member1Name: 'Juliet',
+        teamCode: teamCodeB,
       }),
     });
     assert.equal(joinB2.status, 201);
@@ -230,6 +247,7 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
         teamName: 'TeamB_Duo',
         teamType: 'duo',
         member1Name: 'Mercutio',
+        teamCode: teamCodeB,
       }),
     });
     assert.equal(thirdDuo.status, 409);

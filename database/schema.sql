@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS participants (
     team_type VARCHAR(16) NOT NULL DEFAULT 'solo',
     -- team_type: solo | duo
     team_slot INTEGER NOT NULL DEFAULT 1,
+    team_code VARCHAR(16),
     member_1_name VARCHAR(120) NOT NULL,
     member_2_name VARCHAR(120),
     session_token VARCHAR(128) UNIQUE NOT NULL,

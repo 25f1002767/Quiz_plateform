@@ -102,6 +102,7 @@ export interface ParticipantRecord {
   team_name: string;
   team_type: TeamType;
   team_slot?: number;
+  team_code?: string | null;
   member_1_name: string;
   member_2_name: string | null;
   session_token: string;

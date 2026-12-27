@@ -93,6 +93,8 @@ export interface ParticipantProfile {
   quiz_id: string;
   team_name: string;
   team_type: TeamType;
+  team_slot?: number;
+  team_code?: string | null;
   member_1_name: string;
   member_2_name: string | null;
   total_score: number;

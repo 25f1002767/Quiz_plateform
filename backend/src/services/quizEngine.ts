@@ -417,7 +417,11 @@ export class QuizEngine {
   }
 
   public async startQuestion(quizId: string, questionIndex: number): Promise<QuizRecord> {
+    this.questionsCache.delete(quizId);
     const questions = await this.getQuestions(quizId);
+    if (questions.length === 0) {
+      throw new Error('Add at least one question before starting the quiz.');
+    }
     if (questionIndex < 0 || questionIndex >= questions.length) {
       throw new Error('QUESTION_INDEX_OUT_OF_RANGE');
     }

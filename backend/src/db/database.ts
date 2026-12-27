@@ -149,6 +149,7 @@ class SqliteAdapter implements DatabaseAdapter {
         team_name TEXT NOT NULL,
         team_type TEXT NOT NULL DEFAULT 'solo',
         team_slot INTEGER NOT NULL DEFAULT 1,
+        team_code TEXT,
         member_1_name TEXT NOT NULL,
         member_2_name TEXT,
         session_token TEXT UNIQUE NOT NULL,
@@ -188,6 +189,9 @@ class SqliteAdapter implements DatabaseAdapter {
     const cols = this.db.prepare('PRAGMA table_info(participants)').all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === 'team_slot')) {
       this.db.exec('ALTER TABLE participants ADD COLUMN team_slot INTEGER NOT NULL DEFAULT 1;');
+    }
+    if (!cols.some((c) => c.name === 'team_code')) {
+      this.db.exec('ALTER TABLE participants ADD COLUMN team_code TEXT;');
     }
   }
 
@@ -306,6 +310,7 @@ class PostgresAdapter implements DatabaseAdapter {
         team_name VARCHAR(120) NOT NULL,
         team_type VARCHAR(16) NOT NULL DEFAULT 'solo',
         team_slot INTEGER NOT NULL DEFAULT 1,
+        team_code VARCHAR(16),
         member_1_name VARCHAR(120) NOT NULL,
         member_2_name VARCHAR(120),
         session_token VARCHAR(128) UNIQUE NOT NULL,
@@ -322,6 +327,7 @@ class PostgresAdapter implements DatabaseAdapter {
 
       ALTER TABLE participants DROP CONSTRAINT IF EXISTS participants_quiz_id_team_name_key;
       ALTER TABLE participants ADD COLUMN IF NOT EXISTS team_slot INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE participants ADD COLUMN IF NOT EXISTS team_code VARCHAR(16);
 
       CREATE TABLE IF NOT EXISTS submissions (
         id UUID PRIMARY KEY,
