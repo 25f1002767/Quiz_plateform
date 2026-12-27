@@ -181,7 +181,6 @@ class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
       CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
       DROP INDEX IF EXISTS idx_participants_quiz_team_lower;
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);
       CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);
     `);
@@ -193,6 +192,9 @@ class SqliteAdapter implements DatabaseAdapter {
     if (!cols.some((c) => c.name === 'team_code')) {
       this.db.exec('ALTER TABLE participants ADD COLUMN team_code TEXT;');
     }
+    this.db.exec(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);'
+    );
   }
 
   async healthCheck(): Promise<boolean> {
