@@ -220,12 +220,20 @@ export function ParticipantPage() {
     }
   };
 
-  const handleLeave = () => {
+  const handleLeave = async () => {
+    if (token) {
+      try {
+        await apiRequest('/api/participant/leave', { method: 'POST', token });
+      } catch {
+        // ignore network error on leave
+      }
+    }
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setParticipant(null);
     setRoomState(null);
     setMySubmission(null);
+    setMyHistory([]);
   };
 
   // Unauthenticated Join View

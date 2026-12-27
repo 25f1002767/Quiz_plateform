@@ -218,6 +218,41 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     });
   });
 
+  router.post('/leave', requireParticipant, async (req, res) => {
+    if (req.auth?.role !== 'participant') return;
+    const { participantId, quizId } = req.auth;
+
+    const pRes = await db.query<ParticipantRecord>('SELECT * FROM participants WHERE id = $1', [
+      participantId,
+    ]);
+    if (pRes.rows.length > 0) {
+      const leaving = pRes.rows[0];
+      await db.query('DELETE FROM participants WHERE id = $1', [participantId]);
+
+      if (leaving.team_type === 'duo') {
+        const remaining = await db.query<ParticipantRecord>(
+          'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2)',
+          [quizId, leaving.team_name]
+        );
+        for (const r of remaining.rows) {
+          await db.query(
+            'UPDATE participants SET team_slot = 1, member_2_name = NULL WHERE id = $1',
+            [r.id]
+          );
+        }
+      }
+
+      const quiz = await engine.getQuizById(quizId);
+      if (quiz && (quiz.status === 'lobby' || quiz.status === 'draft')) {
+        await engine.broadcastRoomState(quizId);
+      } else {
+        engine.scheduleCountsBroadcast(quizId);
+      }
+    }
+
+    res.json({ left: true });
+  });
+
   router.post('/submit', requireParticipant, async (req, res) => {
     if (req.auth?.role !== 'participant') return;
     const parsed = submitSchema.safeParse(req.body);
