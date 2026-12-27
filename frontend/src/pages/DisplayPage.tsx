@@ -177,49 +177,19 @@ export function DisplayPage() {
         </div>
       </div>
 
-      {/* Lobby View */}
+      {/* Lobby View (hides participant names unless Admin triggers Show Participants) */}
       {(quiz.status === 'lobby' || quiz.status === 'draft') && (
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-          <div className="lg:col-span-2 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-8 flex flex-col justify-center items-center text-center shadow-xl space-y-5">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8DABCF]">
-              Enter Room Code to Join
-            </span>
-            <div className="rounded-2xl bg-[#1c2030] dark:bg-[#F8E9D9] px-8 py-4 font-mono text-4xl font-bold tracking-widest text-[#FF69AF] dark:text-[#1c2030] shadow-lg ring-2 ring-[#FF69AF]/40">
-              {quiz.roomCode}
-            </div>
-            <p className="text-sm text-[#1c2030]/75 dark:text-[#F8E9D9]/75">
-              {quiz.description}
-            </p>
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#8DABCF]/15 px-4 py-1.5 text-sm font-semibold text-[#8DABCF]">
-              <Users className="h-4 w-4" />
-              {totalParticipants} Teams Ready
-            </div>
+        <div className="mx-auto max-w-xl rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-10 flex flex-col justify-center items-center text-center shadow-xl space-y-5">
+          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8DABCF]">
+            Enter Room Code to Join
+          </span>
+          <div className="rounded-2xl bg-[#1c2030] dark:bg-[#F8E9D9] px-10 py-5 font-mono text-4xl sm:text-5xl font-bold tracking-widest text-[#FF69AF] dark:text-[#1c2030] shadow-lg ring-2 ring-[#FF69AF]/40">
+            {quiz.roomCode}
           </div>
-
-          <div className="lg:col-span-3 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-6 shadow-xl">
-            <h2 className="font-display text-lg font-bold text-[#1c2030] dark:text-[#F8E9D9] mb-4">
-              Participants in Lobby
-            </h2>
-            {leaderboard.length === 0 ? (
-              <p className="text-sm text-[#8DABCF] py-12 text-center">
-                Waiting for participants to join...
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2.5">
-                {leaderboard.map((p) => (
-                  <div
-                    key={p.participantId}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[#8DABCF]/30 bg-[#F8E9D9]/50 dark:bg-[#1c2030] px-3.5 py-2 text-sm font-medium"
-                  >
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    <span className="font-semibold">{p.teamName}</span>
-                    <span className="text-[10px] uppercase font-mono text-[#8DABCF]">
-                      {p.teamType}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+          <p className="text-sm text-[#1c2030]/75 dark:text-[#F8E9D9]/75">{quiz.description}</p>
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#8DABCF]/15 px-5 py-2 text-sm font-semibold text-[#8DABCF]">
+            <Users className="h-4 w-4" />
+            {totalParticipants} Participants Ready · Waiting for host to start
           </div>
         </div>
       )}

@@ -45,6 +45,10 @@ const questionSchema = z.object({
   timeLimitSeconds: z.number().int().min(5).max(600).default(30),
 });
 
+const bulkQuestionsSchema = z.object({
+  questions: z.array(questionSchema).min(1).max(100),
+});
+
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = 'MGZ';
@@ -307,6 +311,73 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
     engine.invalidateQuizCache(quiz.id, quiz.room_code);
     await engine.broadcastRoomState(quiz.id);
     res.status(201).json({ question: created.rows[0] });
+  });
+
+  router.post('/quizzes/:id/questions/bulk', async (req, res) => {
+    const parsed = bulkQuestionsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+
+    const quiz = await engine.getQuizById(req.params.id);
+    if (!quiz) {
+      res.status(404).json({ error: 'QUIZ_NOT_FOUND' });
+      return;
+    }
+
+    const items = parsed.data.questions;
+    for (let i = 0; i < items.length; i++) {
+      const d = items[i];
+      if (d.minValue >= d.maxValue) {
+        res.status(400).json({
+          error: 'INVALID_RANGE',
+          message: `Question ${i + 1}: minValue must be less than maxValue.`,
+        });
+        return;
+      }
+      if (d.correctAnswer < d.minValue || d.correctAnswer > d.maxValue) {
+        res.status(400).json({
+          error: 'INVALID_ANSWER',
+          message: `Question ${i + 1}: correctAnswer must be between ${d.minValue} and ${d.maxValue}.`,
+        });
+        return;
+      }
+    }
+
+    const existing = await engine.getQuestions(quiz.id);
+    const startOrder = existing.length;
+    const now = new Date().toISOString();
+
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < items.length; i++) {
+        const d = items[i];
+        await tx.query(
+          `INSERT INTO questions (
+            id, quiz_id, order_index, prompt, question_type, correct_answer,
+            min_value, max_value, unit, time_limit_seconds, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            uuidv4(),
+            quiz.id,
+            startOrder + i,
+            d.prompt.trim(),
+            d.questionType,
+            d.correctAnswer,
+            d.minValue,
+            d.maxValue,
+            d.unit.trim() || (d.questionType === 'percentage' ? '%' : ''),
+            d.timeLimitSeconds,
+            now,
+          ]
+        );
+      }
+    });
+
+    engine.invalidateQuizCache(quiz.id, quiz.room_code);
+    await engine.broadcastRoomState(quiz.id);
+    const allQuestions = await engine.getQuestions(quiz.id);
+    res.status(201).json({ addedCount: items.length, questions: allQuestions });
   });
 
   router.patch('/quizzes/:id/questions/:questionId', async (req, res) => {

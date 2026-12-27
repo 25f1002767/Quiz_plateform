@@ -366,8 +366,7 @@ export class QuizEngine {
       role === 'admin' ||
       quiz.leaderboard_approved ||
       quiz.status === 'ended' ||
-      quiz.status === 'leaderboard' ||
-      (role === 'display' && (quiz.status === 'lobby' || quiz.status === 'draft'));
+      quiz.status === 'leaderboard';
 
     let leaderboard: LeaderboardEntry[] = [];
     if (showLeaderboardToPublic) {
@@ -380,7 +379,12 @@ export class QuizEngine {
     const showRosterToPublic =
       role === 'admin' || Boolean(quiz.participants_visible) || quiz.status === 'participants';
 
-    const participantsRoster = showRosterToPublic ? await this.getParticipantsRoster(quizId) : [];
+    let participantsRoster: ParticipantRosterEntry[] = [];
+    if (showRosterToPublic) {
+      const roster = await this.getParticipantsRoster(quizId);
+      // Only admin sees participants who left; public only sees active participants when admin shares it
+      participantsRoster = role === 'admin' ? roster : roster.filter((r) => !r.hasLeft);
+    }
 
     return {
       quiz: {

@@ -90,6 +90,21 @@ export function AdminPage() {
   const [qTimer, setQTimer] = useState('30');
   const [historyQuestionId, setHistoryQuestionId] = useState<string>('');
 
+  // Bulk Question Form
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkCountInput, setBulkCountInput] = useState('5');
+  const [bulkDrafts, setBulkDrafts] = useState<
+    Array<{
+      prompt: string;
+      questionType: QuestionType;
+      correctAnswer: string;
+      minValue: string;
+      maxValue: string;
+      unit: string;
+      timeLimitSeconds: string;
+    }>
+  >([]);
+
   // Scoring Config Form
   const [scoringDraft, setScoringDraft] = useState<ScoringConfig | null>(null);
 
@@ -169,6 +184,7 @@ export function AdminPage() {
         serverTime: string;
       }) => {
         setRoomState((prev) => (prev ? { ...prev, ...counts } : prev));
+        loadQuizDetail(selectedQuizId).catch(() => {});
       }
     );
 
@@ -275,6 +291,52 @@ export function AdminPage() {
       { token }
     );
     setSubmissions(subData.submissions);
+  };
+
+  const handleGenerateBulkForms = (e: FormEvent) => {
+    e.preventDefault();
+    const count = Math.min(50, Math.max(1, Number(bulkCountInput) || 1));
+    setBulkDrafts(
+      Array.from({ length: count }, () => ({
+        prompt: '',
+        questionType: 'percentage' as QuestionType,
+        correctAnswer: '',
+        minValue: '0',
+        maxValue: '100',
+        unit: '%',
+        timeLimitSeconds: '30',
+      }))
+    );
+  };
+
+  const handleSaveBulkQuestions = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!token || !selectedQuizId || bulkDrafts.length === 0) return;
+    setActionError(null);
+    try {
+      await apiRequest(`/api/admin/quizzes/${selectedQuizId}/questions/bulk`, {
+        method: 'POST',
+        token,
+        body: JSON.stringify({
+          questions: bulkDrafts.map((d) => ({
+            prompt: d.prompt,
+            questionType: d.questionType,
+            correctAnswer: Number(d.correctAnswer),
+            minValue: Number(d.minValue),
+            maxValue: Number(d.maxValue),
+            unit: d.unit,
+            timeLimitSeconds: Number(d.timeLimitSeconds),
+          })),
+        }),
+      });
+      setBulkDrafts([]);
+      setBulkMode(false);
+      setActionSuccess(`Added ${bulkDrafts.length} questions!`);
+      setTimeout(() => setActionSuccess(null), 2500);
+      await loadQuizDetail(selectedQuizId);
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to save bulk questions.');
+    }
   };
 
   const handleAddQuestion = async (e: FormEvent) => {
@@ -811,124 +873,280 @@ export function AdminPage() {
       {/* TAB 2: QUESTIONS MANAGER */}
       {activeTab === 'questions' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={handleAddQuestion}
-            className="lg:col-span-5 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-6 space-y-4 h-fit"
-          >
-            <h3 className="font-display text-lg font-bold">Add Survey Question</h3>
-            <div>
-              <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
-                Question Prompt
-              </label>
-              <textarea
-                required
-                rows={3}
-                value={qPrompt}
-                onChange={(e) => setQPrompt(e.target.value)}
-                placeholder="e.g. What percentage of students prefer Dark Mode over Light Mode?"
-                className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] p-3 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
-                  Type
-                </label>
-                <select
-                  value={qType}
-                  onChange={(e) => {
-                    const t = e.target.value as QuestionType;
-                    setQType(t);
-                    if (t === 'percentage') {
-                      setQMin('0');
-                      setQMax('100');
-                      setQUnit('%');
-                    } else {
-                      setQUnit('');
-                    }
-                  }}
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-3 py-2 text-sm"
+          <div className="lg:col-span-6 rounded-3xl border border-[#8DABCF]/30 bg-[#FFFFFF] dark:bg-[#252a3f] p-6 space-y-4 h-fit">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold">Add Survey Questions</h3>
+              <div className="inline-flex rounded-xl border border-[#8DABCF]/30 p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setBulkMode(false)}
+                  className={`rounded-lg px-3 py-1 cursor-pointer ${
+                    !bulkMode ? 'bg-[#FF69AF] text-[#1c2030]' : 'text-[#8DABCF]'
+                  }`}
                 >
-                  <option value="percentage">Percentage (%)</option>
-                  <option value="number">Numerical Value</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
-                  Actual Survey Answer
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={qCorrect}
-                  onChange={(e) => setQCorrect(e.target.value)}
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-3 py-2 font-mono text-sm"
-                />
+                  Single
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkMode(true)}
+                  className={`rounded-lg px-3 py-1 cursor-pointer ${
+                    bulkMode ? 'bg-[#FF69AF] text-[#1c2030]' : 'text-[#8DABCF]'
+                  }`}
+                >
+                  Bulk Add
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
-                  Min
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={qMin}
-                  onChange={(e) => setQMin(e.target.value)}
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
-                  Max
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={qMax}
-                  onChange={(e) => setQMax(e.target.value)}
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
-                  Unit
-                </label>
-                <input
-                  type="text"
-                  value={qUnit}
-                  onChange={(e) => setQUnit(e.target.value)}
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
-                  Timer (s)
-                </label>
-                <input
-                  type="number"
-                  min={5}
-                  max={600}
-                  value={qTimer}
-                  onChange={(e) => setQTimer(e.target.value)}
-                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
-                />
-              </div>
-            </div>
+            {bulkMode ? (
+              <div className="space-y-4">
+                <form onSubmit={handleGenerateBulkForms} className="flex items-end gap-3">
+                  <div className="flex-1">
+                    <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
+                      How many questions do you want to add?
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      required
+                      value={bulkCountInput}
+                      onChange={(e) => setBulkCountInput(e.target.value)}
+                      placeholder="e.g. 20"
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-3 py-2 font-mono text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[#8DABCF] px-4 py-2 text-sm font-bold text-[#1c2030] cursor-pointer"
+                  >
+                    Generate
+                  </button>
+                </form>
 
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-[#FF69AF] py-2.5 font-display font-bold text-[#1c2030] cursor-pointer"
-            >
-              Add Question
-            </button>
-          </form>
+                {bulkDrafts.length > 0 && (
+                  <form onSubmit={handleSaveBulkQuestions} className="space-y-4">
+                    <div className="max-h-[540px] overflow-y-auto space-y-3 pr-1">
+                      {bulkDrafts.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-2xl border border-[#8DABCF]/25 bg-[#F8E9D9]/30 dark:bg-[#1c2030] p-4 space-y-2.5"
+                        >
+                          <div className="text-xs font-mono font-bold text-[#FF69AF]">
+                            Question #{questions.length + idx + 1}
+                          </div>
+                          <input
+                            type="text"
+                            required
+                            value={item.prompt}
+                            onChange={(e) => {
+                              const next = [...bulkDrafts];
+                              next[idx] = { ...next[idx], prompt: e.target.value };
+                              setBulkDrafts(next);
+                            }}
+                            placeholder="Enter question prompt..."
+                            className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#FFFFFF] dark:bg-[#252a3f] px-3 py-2 text-sm"
+                          />
+                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                            <select
+                              value={item.questionType}
+                              onChange={(e) => {
+                                const t = e.target.value as QuestionType;
+                                const next = [...bulkDrafts];
+                                next[idx] = {
+                                  ...next[idx],
+                                  questionType: t,
+                                  minValue: t === 'percentage' ? '0' : next[idx].minValue,
+                                  maxValue: t === 'percentage' ? '100' : next[idx].maxValue,
+                                  unit: t === 'percentage' ? '%' : '',
+                                };
+                                setBulkDrafts(next);
+                              }}
+                              className="col-span-2 rounded-lg border border-[#8DABCF]/35 bg-[#FFFFFF] dark:bg-[#252a3f] px-2 py-1.5 text-xs"
+                            >
+                              <option value="percentage">Percentage (%)</option>
+                              <option value="number">Number</option>
+                            </select>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={item.correctAnswer}
+                              onChange={(e) => {
+                                const next = [...bulkDrafts];
+                                next[idx] = { ...next[idx], correctAnswer: e.target.value };
+                                setBulkDrafts(next);
+                              }}
+                              placeholder="Answer"
+                              className="rounded-lg border border-[#8DABCF]/35 bg-[#FFFFFF] dark:bg-[#252a3f] px-2 py-1.5 font-mono text-xs"
+                            />
+                            <input
+                              type="number"
+                              step="any"
+                              value={item.minValue}
+                              onChange={(e) => {
+                                const next = [...bulkDrafts];
+                                next[idx] = { ...next[idx], minValue: e.target.value };
+                                setBulkDrafts(next);
+                              }}
+                              placeholder="Min"
+                              className="rounded-lg border border-[#8DABCF]/35 bg-[#FFFFFF] dark:bg-[#252a3f] px-2 py-1.5 font-mono text-xs"
+                            />
+                            <input
+                              type="number"
+                              step="any"
+                              value={item.maxValue}
+                              onChange={(e) => {
+                                const next = [...bulkDrafts];
+                                next[idx] = { ...next[idx], maxValue: e.target.value };
+                                setBulkDrafts(next);
+                              }}
+                              placeholder="Max"
+                              className="rounded-lg border border-[#8DABCF]/35 bg-[#FFFFFF] dark:bg-[#252a3f] px-2 py-1.5 font-mono text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={5}
+                              max={600}
+                              value={item.timeLimitSeconds}
+                              onChange={(e) => {
+                                const next = [...bulkDrafts];
+                                next[idx] = { ...next[idx], timeLimitSeconds: e.target.value };
+                                setBulkDrafts(next);
+                              }}
+                              placeholder="Sec"
+                              className="rounded-lg border border-[#8DABCF]/35 bg-[#FFFFFF] dark:bg-[#252a3f] px-2 py-1.5 font-mono text-xs"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full rounded-xl bg-[#FF69AF] py-3 font-display font-bold text-[#1c2030] cursor-pointer"
+                    >
+                      Save All {bulkDrafts.length} Questions
+                    </button>
+                  </form>
+                )}
+              </div>
+            ) : (
+              <form onSubmit={handleAddQuestion} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
+                    Question Prompt
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={qPrompt}
+                    onChange={(e) => setQPrompt(e.target.value)}
+                    placeholder="e.g. What percentage of students prefer Dark Mode over Light Mode?"
+                    className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] p-3 text-sm"
+                  />
+                </div>
 
-          <div className="lg:col-span-7 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
+                      Type
+                    </label>
+                    <select
+                      value={qType}
+                      onChange={(e) => {
+                        const t = e.target.value as QuestionType;
+                        setQType(t);
+                        if (t === 'percentage') {
+                          setQMin('0');
+                          setQMax('100');
+                          setQUnit('%');
+                        } else {
+                          setQUnit('');
+                        }
+                      }}
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-3 py-2 text-sm"
+                    >
+                      <option value="percentage">Percentage (%)</option>
+                      <option value="number">Numerical Value</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#8DABCF] mb-1">
+                      Actual Survey Answer
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      required
+                      value={qCorrect}
+                      onChange={(e) => setQCorrect(e.target.value)}
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-3 py-2 font-mono text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
+                      Min
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={qMin}
+                      onChange={(e) => setQMin(e.target.value)}
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
+                      Max
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={qMax}
+                      onChange={(e) => setQMax(e.target.value)}
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
+                      Unit
+                    </label>
+                    <input
+                      type="text"
+                      value={qUnit}
+                      onChange={(e) => setQUnit(e.target.value)}
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase text-[#8DABCF] mb-1">
+                      Timer (s)
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={600}
+                      value={qTimer}
+                      onChange={(e) => setQTimer(e.target.value)}
+                      className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-2 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-[#FF69AF] py-2.5 font-display font-bold text-[#1c2030] cursor-pointer"
+                >
+                  Add Question
+                </button>
+              </form>
+            )}
+          </div>
+
+          <div className="lg:col-span-6 space-y-3">
             {questions.map((q, idx) => (
               <div
                 key={q.id}
