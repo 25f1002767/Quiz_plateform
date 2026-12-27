@@ -42,6 +42,7 @@ export interface AdminQuestion extends PublicQuestion {
 
 export interface LeaderboardEntry {
   participantId: string;
+  memberIds?: string[];
   teamName: string;
   teamType: TeamType;
   member1Name: string;

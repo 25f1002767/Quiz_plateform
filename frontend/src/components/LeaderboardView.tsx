@@ -44,7 +44,9 @@ export function LeaderboardView({
       {!compact && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end pt-2">
           {podiumOrder.map(({ entry, place, height, accent }) => {
-            const isSelf = entry.participantId === highlightParticipantId;
+            const isSelf =
+              entry.participantId === highlightParticipantId ||
+              (highlightParticipantId ? entry.memberIds?.includes(highlightParticipantId) : false);
             return (
               <div
                 key={entry.participantId}
@@ -103,7 +105,9 @@ export function LeaderboardView({
       <div className="overflow-hidden rounded-2xl border border-[#8DABCF]/25 bg-[#FFFFFF] dark:bg-[#252a3f] shadow-sm">
         <div className="divide-y divide-[#8DABCF]/15">
           {entries.map((entry) => {
-            const isSelf = entry.participantId === highlightParticipantId;
+            const isSelf =
+              entry.participantId === highlightParticipantId ||
+              (highlightParticipantId ? entry.memberIds?.includes(highlightParticipantId) : false);
             return (
               <div
                 key={entry.participantId}

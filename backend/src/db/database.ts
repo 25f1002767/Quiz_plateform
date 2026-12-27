@@ -148,6 +148,7 @@ class SqliteAdapter implements DatabaseAdapter {
         quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
         team_name TEXT NOT NULL,
         team_type TEXT NOT NULL DEFAULT 'solo',
+        team_slot INTEGER NOT NULL DEFAULT 1,
         member_1_name TEXT NOT NULL,
         member_2_name TEXT,
         session_token TEXT UNIQUE NOT NULL,
@@ -159,8 +160,7 @@ class SqliteAdapter implements DatabaseAdapter {
         previous_rank INTEGER NOT NULL DEFAULT 0,
         is_connected INTEGER NOT NULL DEFAULT 1,
         joined_at TEXT NOT NULL,
-        last_seen_at TEXT NOT NULL,
-        UNIQUE (quiz_id, team_name)
+        last_seen_at TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS submissions (
@@ -179,11 +179,16 @@ class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_quizzes_room_code ON quizzes(room_code);
       CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
       CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
+      DROP INDEX IF EXISTS idx_participants_quiz_team_lower;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);
       CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);
     `);
+
+    const cols = this.db.prepare('PRAGMA table_info(participants)').all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === 'team_slot')) {
+      this.db.exec('ALTER TABLE participants ADD COLUMN team_slot INTEGER NOT NULL DEFAULT 1;');
+    }
   }
 
   async healthCheck(): Promise<boolean> {
@@ -300,6 +305,7 @@ class PostgresAdapter implements DatabaseAdapter {
         quiz_id UUID NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
         team_name VARCHAR(120) NOT NULL,
         team_type VARCHAR(16) NOT NULL DEFAULT 'solo',
+        team_slot INTEGER NOT NULL DEFAULT 1,
         member_1_name VARCHAR(120) NOT NULL,
         member_2_name VARCHAR(120),
         session_token VARCHAR(128) UNIQUE NOT NULL,
@@ -311,9 +317,11 @@ class PostgresAdapter implements DatabaseAdapter {
         previous_rank INTEGER NOT NULL DEFAULT 0,
         is_connected BOOLEAN NOT NULL DEFAULT TRUE,
         joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        UNIQUE (quiz_id, team_name)
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE participants DROP CONSTRAINT IF EXISTS participants_quiz_id_team_name_key;
+      ALTER TABLE participants ADD COLUMN IF NOT EXISTS team_slot INTEGER NOT NULL DEFAULT 1;
 
       CREATE TABLE IF NOT EXISTS submissions (
         id UUID PRIMARY KEY,
@@ -331,7 +339,8 @@ class PostgresAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_quizzes_room_code ON quizzes(room_code);
       CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
       CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
+      DROP INDEX IF EXISTS idx_participants_quiz_team_lower;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
       CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);

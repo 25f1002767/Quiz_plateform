@@ -29,13 +29,6 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     }
 
     const { roomCode, teamName, teamType, member1Name, member2Name } = parsed.data;
-    if (teamType === 'duo' && (!member2Name || member2Name.trim().length < 2)) {
-      res.status(400).json({
-        error: 'DUO_MEMBER_REQUIRED',
-        message: 'Duo teams must provide both Member 1 and Member 2 names.',
-      });
-      return;
-    }
 
     const quiz = await engine.getQuizByRoomCode(roomCode);
     if (!quiz) {
@@ -52,15 +45,49 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     }
 
     const existingTeam = await db.query<ParticipantRecord>(
-      'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2)',
+      'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2) ORDER BY team_slot ASC',
       [quiz.id, teamName.trim()]
     );
-    if (existingTeam.rows.length > 0) {
-      res.status(409).json({
-        error: 'TEAM_NAME_TAKEN',
-        message: 'A participant or team with this name already exists in the room.',
-      });
-      return;
+
+    let teamSlot = 1;
+    let resolvedMember2: string | null = null;
+
+    if (teamType === 'solo') {
+      if (existingTeam.rows.length > 0) {
+        res.status(409).json({
+          error: 'TEAM_NAME_TAKEN',
+          message: 'A participant or team with this name already exists in the room.',
+        });
+        return;
+      }
+    } else {
+      // Duo team: up to 2 members can join with the same teamName from separate devices
+      if (existingTeam.rows.some((r) => r.team_type === 'solo')) {
+        res.status(409).json({
+          error: 'TEAM_NAME_TAKEN',
+          message: 'A solo participant already uses this name.',
+        });
+        return;
+      }
+      if (existingTeam.rows.length >= 2) {
+        res.status(409).json({
+          error: 'TEAM_FULL',
+          message: 'This Duo team already has 2 members.',
+        });
+        return;
+      }
+      if (existingTeam.rows.length === 1) {
+        const slot1 = existingTeam.rows[0];
+        teamSlot = 2;
+        resolvedMember2 = slot1.member_1_name;
+        await db.query('UPDATE participants SET member_2_name = $1 WHERE id = $2', [
+          member1Name.trim(),
+          slot1.id,
+        ]);
+      } else {
+        teamSlot = 1;
+        resolvedMember2 = member2Name?.trim() || null;
+      }
     }
 
     const participantId = uuidv4();
@@ -70,16 +97,17 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     try {
       await db.query(
         `INSERT INTO participants (
-          id, quiz_id, team_name, team_type, member_1_name, member_2_name,
+          id, quiz_id, team_name, team_type, team_slot, member_1_name, member_2_name,
           session_token, is_connected, joined_at, last_seen_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           participantId,
           quiz.id,
           teamName.trim(),
           teamType,
+          teamSlot,
           member1Name.trim(),
-          teamType === 'duo' ? member2Name!.trim() : null,
+          resolvedMember2,
           sessionToken,
           true,
           now,
@@ -89,8 +117,11 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     } catch (err) {
       if (isUniqueConstraintError(err)) {
         res.status(409).json({
-          error: 'TEAM_NAME_TAKEN',
-          message: 'A participant or team with this name already exists in the room.',
+          error: teamType === 'duo' ? 'TEAM_FULL' : 'TEAM_NAME_TAKEN',
+          message:
+            teamType === 'duo'
+              ? 'This Duo team already has 2 members.'
+              : 'A participant or team with this name already exists in the room.',
         });
         return;
       }

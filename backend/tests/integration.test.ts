@@ -175,20 +175,8 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     });
     assert.equal(addQ2.status, 201);
 
-    // 2. Duo validation requires member2Name
-    const badDuo = await api('/api/participant/join', {
-      method: 'POST',
-      body: JSON.stringify({
-        roomCode: 'TEST27',
-        teamName: 'IncompleteDuo',
-        teamType: 'duo',
-        member1Name: 'Romeo',
-      }),
-    });
-    assert.equal(badDuo.status, 400);
-
-    // 3. Simultaneous Solo & Duo joins
-    const [joinA, joinB, joinC] = await Promise.all([
+    // 2. Simultaneous Solo & 2-device Duo joins
+    const [joinA, joinB1, joinC] = await Promise.all([
       api('/api/participant/join', {
         method: 'POST',
         body: JSON.stringify({
@@ -205,7 +193,6 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
           teamName: 'TeamB_Duo',
           teamType: 'duo',
           member1Name: 'Romeo',
-          member2Name: 'Juliet',
         }),
       }),
       api('/api/participant/join', {
@@ -220,11 +207,36 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     ]);
 
     assert.equal(joinA.status, 201);
-    assert.equal(joinB.status, 201);
+    assert.equal(joinB1.status, 201);
     assert.equal(joinC.status, 201);
 
+    // Second Duo teammate joins the same teamName on their own device
+    const joinB2 = await api('/api/participant/join', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomCode: 'TEST27',
+        teamName: 'TeamB_Duo',
+        teamType: 'duo',
+        member1Name: 'Juliet',
+      }),
+    });
+    assert.equal(joinB2.status, 201);
+
+    // 3rd person trying to join full Duo team is rejected with 409 TEAM_FULL
+    const thirdDuo = await api('/api/participant/join', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomCode: 'TEST27',
+        teamName: 'TeamB_Duo',
+        teamType: 'duo',
+        member1Name: 'Mercutio',
+      }),
+    });
+    assert.equal(thirdDuo.status, 409);
+
     const tokenA = joinA.data.token;
-    const tokenB = joinB.data.token;
+    const tokenB1 = joinB1.data.token;
+    const tokenB2 = joinB2.data.token;
     const tokenC = joinC.data.token;
 
     // 4. Participants cannot see questions before admin starts
@@ -285,8 +297,8 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     assert.equal(resumeRes.status, 200);
     assert.equal(resumeRes.data.state.quiz.status, 'question_active');
 
-    // 9. Simultaneous submissions
-    const [subA, subB, subC] = await Promise.all([
+    // 9. Simultaneous submissions (Solo A=63 -> 960, Duo B1=65 (1000) & B2=55 (800) -> avg 900, Solo C=50 -> 700)
+    const [subA, subB1, subB2, subC] = await Promise.all([
       api('/api/participant/submit', {
         method: 'POST',
         token: tokenA,
@@ -294,17 +306,23 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
       }),
       api('/api/participant/submit', {
         method: 'POST',
-        token: tokenB,
-        body: JSON.stringify({ estimateValue: 50 }),
+        token: tokenB1,
+        body: JSON.stringify({ estimateValue: 65 }),
+      }),
+      api('/api/participant/submit', {
+        method: 'POST',
+        token: tokenB2,
+        body: JSON.stringify({ estimateValue: 55 }),
       }),
       api('/api/participant/submit', {
         method: 'POST',
         token: tokenC,
-        body: JSON.stringify({ estimateValue: 70 }),
+        body: JSON.stringify({ estimateValue: 50 }),
       }),
     ]);
     assert.equal(subA.status, 201);
-    assert.equal(subB.status, 201);
+    assert.equal(subB1.status, 201);
+    assert.equal(subB2.status, 201);
     assert.equal(subC.status, 201);
 
     // 10. Duplicate submission prevention
@@ -348,9 +366,19 @@ describe('GenZ Romeo & Juliet Live Survey Quiz - Full Integration Suite', () => 
     assert.notEqual(dupQuizRes.data.quiz.roomCode, 'TEST27');
 
     const lb = revealRes.data.state.leaderboard;
+    assert.equal(lb.length, 3); // TeamB_Duo is grouped into 1 leaderboard entry
     assert.equal(lb[0].teamName, 'TeamA_Solo');
-    assert.equal(lb[1].teamName, 'TeamC_Solo');
-    assert.equal(lb[2].teamName, 'TeamB_Duo');
+    assert.equal(lb[0].totalScore, 960);
+    assert.equal(lb[1].teamName, 'TeamB_Duo');
+    assert.equal(lb[1].totalScore, 950); // (1100 exact hit + 800) / 2 = 950
+    assert.equal(lb[2].teamName, 'TeamC_Solo');
+    assert.equal(lb[2].totalScore, 700);
+
+    // Both Duo teammates see identical averaged team score
+    const meB1 = await api('/api/participant/me', { token: tokenB1 });
+    const meB2 = await api('/api/participant/me', { token: tokenB2 });
+    assert.equal(meB1.data.participant.total_score, 950);
+    assert.equal(meB2.data.participant.total_score, 950);
 
     // 13. CSV Export works
     const csvRes = await api(`/api/admin/quizzes/${quizId}/export?format=csv`, {

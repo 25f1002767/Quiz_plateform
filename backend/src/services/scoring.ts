@@ -96,7 +96,34 @@ export function calculateEstimateScore(input: ScoreCalculationInput): ScoreCalcu
  * Tertiary sort: total_response_ms ASC
  */
 export function rankParticipants(participants: ParticipantRecord[]): LeaderboardEntry[] {
-  const sorted = [...participants].sort((a, b) => {
+  // Group Duo teammates (same team_name) into a single team entry
+  const teamMap = new Map<string, ParticipantRecord[]>();
+  for (const p of participants) {
+    const key = p.team_name.trim().toLowerCase();
+    const group = teamMap.get(key);
+    if (group) {
+      group.push(p);
+    } else {
+      teamMap.set(key, [p]);
+    }
+  }
+
+  const teamReps = Array.from(teamMap.values()).map((group) => {
+    const sortedGroup = [...group].sort((a, b) => (a.team_slot ?? 1) - (b.team_slot ?? 1));
+    const primary = sortedGroup[0];
+    const second = sortedGroup[1];
+    return {
+      primary,
+      memberIds: sortedGroup.map((m) => m.id),
+      member1Name: primary.member_1_name,
+      member2Name: second ? second.member_1_name : primary.member_2_name,
+      isConnected: sortedGroup.some((m) => Boolean(m.is_connected)),
+    };
+  });
+
+  const sorted = teamReps.sort((aWrap, bWrap) => {
+    const a = aWrap.primary;
+    const b = bWrap.primary;
     if (b.total_score !== a.total_score) {
       return b.total_score - a.total_score;
     }
@@ -115,14 +142,14 @@ export function rankParticipants(participants: ParticipantRecord[]): Leaderboard
   let lastRank = 0;
 
   for (let i = 0; i < sorted.length; i++) {
-    const p = sorted[i];
+    const { primary: p, memberIds, member1Name, member2Name, isConnected } = sorted[i];
     const avgAbsDiff =
       p.answered_count > 0 ? Math.round((p.total_abs_diff / p.answered_count) * 100) / 100 : 0;
 
     let rank = i + 1;
     if (i > 0) {
       const prev = entries[i - 1];
-      const prevParticipant = sorted[i - 1];
+      const prevParticipant = sorted[i - 1].primary;
       const sameScore = p.total_score === prev.totalScore;
       const sameAvgDiff = Math.abs(avgAbsDiff - prev.avgAbsDiff) <= 1e-6;
       const sameTime = p.total_response_ms === prevParticipant.total_response_ms;
@@ -137,17 +164,18 @@ export function rankParticipants(participants: ParticipantRecord[]): Leaderboard
 
     entries.push({
       participantId: p.id,
+      memberIds,
       teamName: p.team_name,
       teamType: p.team_type,
-      member1Name: p.member_1_name,
-      member2Name: p.member_2_name,
+      member1Name,
+      member2Name,
       totalScore: Number(p.total_score),
       avgAbsDiff,
       answeredCount: Number(p.answered_count),
       rank,
       previousRank,
       rankDelta,
-      isConnected: Boolean(p.is_connected),
+      isConnected,
     });
   }
 

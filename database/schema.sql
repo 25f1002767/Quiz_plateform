@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS participants (
     team_name VARCHAR(120) NOT NULL,
     team_type VARCHAR(16) NOT NULL DEFAULT 'solo',
     -- team_type: solo | duo
+    team_slot INTEGER NOT NULL DEFAULT 1,
     member_1_name VARCHAR(120) NOT NULL,
     member_2_name VARCHAR(120),
     session_token VARCHAR(128) UNIQUE NOT NULL,
@@ -61,8 +62,7 @@ CREATE TABLE IF NOT EXISTS participants (
     previous_rank INTEGER NOT NULL DEFAULT 0,
     is_connected BOOLEAN NOT NULL DEFAULT TRUE,
     joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (quiz_id, team_name)
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS submissions (
@@ -81,6 +81,6 @@ CREATE TABLE IF NOT EXISTS submissions (
 CREATE INDEX IF NOT EXISTS idx_quizzes_room_code ON quizzes(room_code);
 CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
 CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);
 CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);

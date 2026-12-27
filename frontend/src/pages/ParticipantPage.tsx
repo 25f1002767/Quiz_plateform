@@ -43,7 +43,6 @@ export function ParticipantPage() {
   const [teamType, setTeamType] = useState<TeamType>('solo');
   const [teamName, setTeamName] = useState('');
   const [member1Name, setMember1Name] = useState('');
-  const [member2Name, setMember2Name] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
@@ -180,7 +179,6 @@ export function ParticipantPage() {
           teamName: trimmedTeam,
           teamType,
           member1Name: teamType === 'solo' ? trimmedTeam : member1Name.trim(),
-          member2Name: teamType === 'duo' ? member2Name.trim() : undefined,
         }),
       });
       localStorage.setItem(TOKEN_KEY, data.token);
@@ -326,33 +324,22 @@ export function ParticipantPage() {
             </div>
 
             {teamType === 'duo' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#8DABCF] mb-1.5">
-                    Member 1 Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={member1Name}
-                    onChange={(e) => setMember1Name(e.target.value)}
-                    placeholder="First member"
-                    className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-2.5 text-sm text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#8DABCF] mb-1.5">
-                    Member 2 Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={member2Name}
-                    onChange={(e) => setMember2Name(e.target.value)}
-                    placeholder="Second member"
-                    className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-2.5 text-sm text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
-                  />
-                </div>
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#8DABCF] mb-1.5">
+                  Your Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={member1Name}
+                  onChange={(e) => setMember1Name(e.target.value)}
+                  placeholder="Enter your name"
+                  className="w-full rounded-xl border border-[#8DABCF]/35 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-4 py-3 text-base text-[#1c2030] dark:text-[#F8E9D9] focus:border-[#FF69AF] focus:outline-none"
+                />
+                <p className="text-xs text-[#8DABCF]">
+                  Both teammates enter the exact same <strong>Team Name</strong> on their own
+                  devices. Your question scores are automatically averaged!
+                </p>
               </div>
             )}
 
@@ -376,7 +363,9 @@ export function ParticipantPage() {
   }
 
   const { quiz, currentQuestion, leaderboard } = roomState;
-  const selfEntry = leaderboard.find((e) => e.participantId === participant.id);
+  const selfEntry = leaderboard.find(
+    (e) => e.participantId === participant.id || e.memberIds?.includes(participant.id)
+  );
   const myScore = selfEntry ? selfEntry.totalScore : Number(participant.total_score ?? 0);
   const myRank = selfEntry ? selfEntry.rank : Number(participant.current_rank ?? 0);
 

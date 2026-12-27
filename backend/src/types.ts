@@ -101,6 +101,7 @@ export interface ParticipantRecord {
   quiz_id: string;
   team_name: string;
   team_type: TeamType;
+  team_slot?: number;
   member_1_name: string;
   member_2_name: string | null;
   session_token: string;
@@ -129,6 +130,7 @@ export interface SubmissionRecord {
 
 export interface LeaderboardEntry {
   participantId: string;
+  memberIds?: string[];
   teamName: string;
   teamType: TeamType;
   member1Name: string;

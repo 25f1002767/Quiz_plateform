@@ -552,9 +552,9 @@ export class QuizEngine {
       );
 
       const scoredSubs: Array<{ id: string; absDiff: number; totalScore: number }> = [];
-      const participantDeltas = new Map<
+      const subByParticipant = new Map<
         string,
-        { scoreDelta: number; diffDelta: number; msDelta: number; ansDelta: number }
+        { absDiff: number; totalScore: number; responseTimeMs: number }
       >();
 
       for (const sub of subRes.rows) {
@@ -566,18 +566,53 @@ export class QuizEngine {
           scoringConfig: quiz.scoring_config,
         });
         scoredSubs.push({ id: sub.id, absDiff: scored.absDiff, totalScore: scored.totalScore });
+        subByParticipant.set(sub.participant_id, {
+          absDiff: scored.absDiff,
+          totalScore: scored.totalScore,
+          responseTimeMs: Number(sub.response_time_ms),
+        });
+      }
 
-        const prev = participantDeltas.get(sub.participant_id) || {
-          scoreDelta: 0,
-          diffDelta: 0,
-          msDelta: 0,
-          ansDelta: 0,
-        };
-        prev.scoreDelta += scored.totalScore;
-        prev.diffDelta += scored.absDiff;
-        prev.msDelta += Number(sub.response_time_ms);
-        prev.ansDelta += 1;
-        participantDeltas.set(sub.participant_id, prev);
+      // Group participants by team (Solo = 1 member full score; Duo = average across joined members)
+      const teamsByKey = new Map<string, ParticipantRecord[]>();
+      for (const p of participantsBefore) {
+        const key = p.team_name.trim().toLowerCase();
+        const group = teamsByKey.get(key);
+        if (group) group.push(p);
+        else teamsByKey.set(key, [p]);
+      }
+
+      const participantDeltas = new Map<
+        string,
+        { scoreDelta: number; diffDelta: number; msDelta: number; ansDelta: number }
+      >();
+
+      for (const members of teamsByKey.values()) {
+        const memberSubs = members
+          .map((m) => subByParticipant.get(m.id))
+          .filter((s): s is { absDiff: number; totalScore: number; responseTimeMs: number } =>
+            Boolean(s)
+          );
+
+        if (memberSubs.length === 0) continue;
+
+        const divisor = members.length; // 1 for Solo, 2 for 2-member Duo
+        const sumScore = memberSubs.reduce((acc, s) => acc + s.totalScore, 0);
+        const sumDiff = memberSubs.reduce((acc, s) => acc + s.absDiff, 0);
+        const sumMs = memberSubs.reduce((acc, s) => acc + s.responseTimeMs, 0);
+
+        const teamScoreDelta = Math.round(sumScore / divisor);
+        const teamDiffDelta = Math.round((sumDiff / memberSubs.length) * 1000) / 1000;
+        const teamMsDelta = Math.round(sumMs / memberSubs.length);
+
+        for (const m of members) {
+          participantDeltas.set(m.id, {
+            scoreDelta: teamScoreDelta,
+            diffDelta: teamDiffDelta,
+            msDelta: teamMsDelta,
+            ansDelta: 1,
+          });
+        }
       }
 
       // Compute updated ranks in memory before persisting
@@ -593,6 +628,13 @@ export class QuizEngine {
         };
       });
       const ranksAfter = rankParticipants(updatedParticipants);
+      const rankEntryByParticipant = new Map<string, LeaderboardEntry>();
+      for (const entry of ranksAfter) {
+        const ids = entry.memberIds || [entry.participantId];
+        for (const id of ids) {
+          rankEntryByParticipant.set(id, entry);
+        }
+      }
 
       await this.db.transaction(async (tx) => {
         if (tx.client === 'postgres') {
@@ -610,7 +652,7 @@ export class QuizEngine {
             );
           }
 
-          if (ranksAfter.length > 0) {
+          if (updatedParticipants.length > 0) {
             const pIds: string[] = [];
             const scoreDeltas: number[] = [];
             const diffDeltas: number[] = [];
@@ -619,15 +661,16 @@ export class QuizEngine {
             const prevRanks: number[] = [];
             const currRanks: number[] = [];
 
-            for (const entry of ranksAfter) {
-              const d = participantDeltas.get(entry.participantId);
-              pIds.push(entry.participantId);
+            for (const p of updatedParticipants) {
+              const d = participantDeltas.get(p.id);
+              const teamRank = rankEntryByParticipant.get(p.id)?.rank ?? 0;
+              pIds.push(p.id);
               scoreDeltas.push(d?.scoreDelta ?? 0);
               diffDeltas.push(d?.diffDelta ?? 0);
               msDeltas.push(d?.msDelta ?? 0);
               ansDeltas.push(d?.ansDelta ?? 0);
-              prevRanks.push(rankMapBefore.get(entry.participantId) ?? entry.rank);
-              currRanks.push(entry.rank);
+              prevRanks.push(rankMapBefore.get(p.id) ?? teamRank);
+              currRanks.push(teamRank);
             }
 
             await tx.query(
@@ -653,9 +696,10 @@ export class QuizEngine {
               [s.absDiff, s.totalScore, s.id]
             );
           }
-          for (const entry of ranksAfter) {
-            const d = participantDeltas.get(entry.participantId);
-            const prevRank = rankMapBefore.get(entry.participantId) ?? entry.rank;
+          for (const p of updatedParticipants) {
+            const d = participantDeltas.get(p.id);
+            const teamRank = rankEntryByParticipant.get(p.id)?.rank ?? 0;
+            const prevRank = rankMapBefore.get(p.id) ?? teamRank;
             await tx.query(
               `UPDATE participants
                SET total_score = total_score + $1,
@@ -671,8 +715,8 @@ export class QuizEngine {
                 d?.msDelta ?? 0,
                 d?.ansDelta ?? 0,
                 prevRank,
-                entry.rank,
-                entry.participantId,
+                teamRank,
+                p.id,
               ]
             );
           }
