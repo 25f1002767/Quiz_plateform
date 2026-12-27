@@ -6,6 +6,7 @@ export type QuizStatus =
   | 'question_closed'
   | 'answer_revealed'
   | 'leaderboard'
+  | 'participants'
   | 'ended';
 
 export type QuestionType = 'percentage' | 'number';
@@ -63,6 +64,7 @@ export interface QuizRecord {
   question_deadline_at: string | null;
   remaining_seconds_on_pause: number | null;
   leaderboard_approved: boolean;
+  participants_visible?: boolean;
   scoring_config: ScoringConfig;
   created_by: string | null;
   created_at: string;
@@ -113,8 +115,23 @@ export interface ParticipantRecord {
   current_rank: number;
   previous_rank: number;
   is_connected: boolean;
+  has_left?: boolean;
   joined_at: string;
   last_seen_at: string;
+  left_at?: string | null;
+}
+
+export interface ParticipantRosterEntry {
+  id: string;
+  teamName: string;
+  teamType: TeamType;
+  memberName: string;
+  partnerName: string | null;
+  teamCode: string | null;
+  isConnected: boolean;
+  hasLeft: boolean;
+  joinedAt: string;
+  leftAt: string | null;
 }
 
 export interface SubmissionRecord {

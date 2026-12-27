@@ -6,6 +6,7 @@ export type QuizStatus =
   | 'question_closed'
   | 'answer_revealed'
   | 'leaderboard'
+  | 'participants'
   | 'ended';
 
 export type QuestionType = 'percentage' | 'number';
@@ -64,6 +65,19 @@ export interface QuestionStats {
   closestTeam: { teamName: string; estimate: number; absDiff: number } | null;
 }
 
+export interface ParticipantRosterEntry {
+  id: string;
+  teamName: string;
+  teamType: TeamType;
+  memberName: string;
+  partnerName: string | null;
+  teamCode: string | null;
+  isConnected: boolean;
+  hasLeft: boolean;
+  joinedAt: string;
+  leftAt: string | null;
+}
+
 export interface RoomState {
   quiz: {
     id: string;
@@ -77,6 +91,7 @@ export interface RoomState {
     questionDeadlineAt: string | null;
     remainingSecondsOnPause: number | null;
     leaderboardApproved: boolean;
+    participantsVisible?: boolean;
     scoringConfig: ScoringConfig;
   };
   serverTime: string;
@@ -85,6 +100,7 @@ export interface RoomState {
   totalParticipants: number;
   connectedParticipants: number;
   leaderboard: LeaderboardEntry[];
+  participantsRoster?: ParticipantRosterEntry[];
   questionStats: QuestionStats | null;
 }
 

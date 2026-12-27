@@ -4,6 +4,7 @@ import { DatabaseAdapter, isUniqueConstraintError } from '../db/database.js';
 import {
   LeaderboardEntry,
   ParticipantRecord,
+  ParticipantRosterEntry,
   PublicQuestion,
   QuestionRecord,
   QuizRecord,
@@ -45,6 +46,7 @@ export interface RoomPublicState {
     questionDeadlineAt: string | null;
     remainingSecondsOnPause: number | null;
     leaderboardApproved: boolean;
+    participantsVisible: boolean;
     scoringConfig: ScoringConfig;
   };
   serverTime: string;
@@ -53,6 +55,7 @@ export interface RoomPublicState {
   totalParticipants: number;
   connectedParticipants: number;
   leaderboard: LeaderboardEntry[];
+  participantsRoster: ParticipantRosterEntry[];
   questionStats: QuestionStats | null;
 }
 
@@ -136,7 +139,7 @@ export class QuizEngine {
     const pCountsRes = await this.db.query<{ total: number | string; connected: number | string }>(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN is_connected THEN 1 ELSE 0 END) AS connected
-       FROM participants WHERE quiz_id = $1`,
+       FROM participants WHERE quiz_id = $1 AND NOT has_left`,
       [quizId]
     );
     const totalParticipants = Number(pCountsRes.rows[0]?.total ?? 0);
@@ -202,6 +205,7 @@ export class QuizEngine {
     return {
       ...row,
       leaderboard_approved: Boolean(row.leaderboard_approved),
+      participants_visible: Boolean(row.participants_visible),
       scoring_config: normalizeScoringConfig(row.scoring_config as unknown as string | ScoringConfig),
     };
   }
@@ -218,12 +222,32 @@ export class QuizEngine {
     return res.rows;
   }
 
-  public async getParticipants(quizId: string): Promise<ParticipantRecord[]> {
+  public async getParticipants(quizId: string, includeLeft = false): Promise<ParticipantRecord[]> {
+    const whereClause = includeLeft ? 'quiz_id = $1' : 'quiz_id = $1 AND NOT has_left';
     const res = await this.db.query<ParticipantRecord>(
-      'SELECT * FROM participants WHERE quiz_id = $1 ORDER BY total_score DESC, total_abs_diff ASC',
+      `SELECT * FROM participants WHERE ${whereClause} ORDER BY total_score DESC, total_abs_diff ASC`,
       [quizId]
     );
     return res.rows;
+  }
+
+  public async getParticipantsRoster(quizId: string): Promise<ParticipantRosterEntry[]> {
+    const res = await this.db.query<ParticipantRecord>(
+      'SELECT * FROM participants WHERE quiz_id = $1 ORDER BY has_left ASC, joined_at ASC',
+      [quizId]
+    );
+    return res.rows.map((p) => ({
+      id: p.id,
+      teamName: p.team_name,
+      teamType: p.team_type,
+      memberName: p.member_1_name,
+      partnerName: p.member_2_name,
+      teamCode: p.team_code ?? null,
+      isConnected: Boolean(p.is_connected),
+      hasLeft: Boolean(p.has_left),
+      joinedAt: p.joined_at,
+      leftAt: p.left_at ?? null,
+    }));
   }
 
   public async getLeaderboard(quizId: string): Promise<LeaderboardEntry[]> {
@@ -244,7 +268,7 @@ export class QuizEngine {
     const pCountsRes = await this.db.query<{ total: number | string; connected: number | string }>(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN is_connected THEN 1 ELSE 0 END) AS connected
-       FROM participants WHERE quiz_id = $1`,
+       FROM participants WHERE quiz_id = $1 AND NOT has_left`,
       [quizId]
     );
     const totalParticipants = Number(pCountsRes.rows[0]?.total ?? 0);
@@ -353,6 +377,11 @@ export class QuizEngine {
       leaderboard = limit && limit > 0 ? ranked.slice(0, limit) : ranked;
     }
 
+    const showRosterToPublic =
+      role === 'admin' || Boolean(quiz.participants_visible) || quiz.status === 'participants';
+
+    const participantsRoster = showRosterToPublic ? await this.getParticipantsRoster(quizId) : [];
+
     return {
       quiz: {
         id: quiz.id,
@@ -366,6 +395,7 @@ export class QuizEngine {
         questionDeadlineAt: quiz.question_deadline_at,
         remainingSecondsOnPause: quiz.remaining_seconds_on_pause,
         leaderboardApproved: quiz.leaderboard_approved,
+        participantsVisible: Boolean(quiz.participants_visible),
         scoringConfig: quiz.scoring_config,
       },
       serverTime: new Date().toISOString(),
@@ -374,6 +404,7 @@ export class QuizEngine {
       totalParticipants,
       connectedParticipants,
       leaderboard,
+      participantsRoster,
       questionStats,
     };
   }
@@ -767,6 +798,37 @@ export class QuizEngine {
         : quiz.status;
     await this.db.query(
       'UPDATE quizzes SET status = $1, leaderboard_approved = $2, updated_at = $3 WHERE id = $4',
+      [nextStatus, false, now, quizId]
+    );
+    this.invalidateQuizCache(quizId);
+    await this.broadcastRoomState(quizId);
+    return (await this.getQuizById(quizId))!;
+  }
+
+  public async showParticipants(quizId: string): Promise<QuizRecord> {
+    this.clearTimer(quizId);
+    const now = new Date().toISOString();
+    await this.db.query(
+      "UPDATE quizzes SET status = 'participants', participants_visible = $1, updated_at = $2 WHERE id = $3",
+      [true, now, quizId]
+    );
+    this.invalidateQuizCache(quizId);
+    await this.broadcastRoomState(quizId);
+    return (await this.getQuizById(quizId))!;
+  }
+
+  public async hideParticipants(quizId: string): Promise<QuizRecord> {
+    const quiz = await this.getQuizById(quizId);
+    if (!quiz) throw new Error('QUIZ_NOT_FOUND');
+    const now = new Date().toISOString();
+    const nextStatus =
+      quiz.status === 'participants'
+        ? quiz.current_question_index >= 0
+          ? 'answer_revealed'
+          : 'lobby'
+        : quiz.status;
+    await this.db.query(
+      'UPDATE quizzes SET status = $1, participants_visible = $2, updated_at = $3 WHERE id = $4',
       [nextStatus, false, now, quizId]
     );
     this.invalidateQuizCache(quizId);

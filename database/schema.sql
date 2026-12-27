@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
     question_deadline_at TIMESTAMPTZ,
     remaining_seconds_on_pause DOUBLE PRECISION,
     leaderboard_approved BOOLEAN NOT NULL DEFAULT FALSE,
+    participants_visible BOOLEAN NOT NULL DEFAULT FALSE,
     scoring_config JSONB NOT NULL DEFAULT '{"formula":"linear","maxPoints":1000,"maxError":50,"exactBonus":100,"decayScale":15,"speedTieBreaker":true,"speedBonusMax":50}'::jsonb,
     created_by UUID REFERENCES admins(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

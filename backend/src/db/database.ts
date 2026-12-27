@@ -122,6 +122,7 @@ class SqliteAdapter implements DatabaseAdapter {
         question_deadline_at TEXT,
         remaining_seconds_on_pause REAL,
         leaderboard_approved INTEGER NOT NULL DEFAULT 1,
+        participants_visible INTEGER NOT NULL DEFAULT 0,
         scoring_config TEXT NOT NULL,
         created_by TEXT REFERENCES admins(id) ON DELETE SET NULL,
         created_at TEXT NOT NULL,
@@ -160,8 +161,10 @@ class SqliteAdapter implements DatabaseAdapter {
         current_rank INTEGER NOT NULL DEFAULT 0,
         previous_rank INTEGER NOT NULL DEFAULT 0,
         is_connected INTEGER NOT NULL DEFAULT 1,
+        has_left INTEGER NOT NULL DEFAULT 0,
         joined_at TEXT NOT NULL,
-        last_seen_at TEXT NOT NULL
+        last_seen_at TEXT NOT NULL,
+        left_at TEXT
       );
 
       CREATE TABLE IF NOT EXISTS submissions (
@@ -185,6 +188,11 @@ class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);
     `);
 
+    const quizCols = this.db.prepare('PRAGMA table_info(quizzes)').all() as Array<{ name: string }>;
+    if (!quizCols.some((c) => c.name === 'participants_visible')) {
+      this.db.exec('ALTER TABLE quizzes ADD COLUMN participants_visible INTEGER NOT NULL DEFAULT 0;');
+    }
+
     const cols = this.db.prepare('PRAGMA table_info(participants)').all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === 'team_slot')) {
       this.db.exec('ALTER TABLE participants ADD COLUMN team_slot INTEGER NOT NULL DEFAULT 1;');
@@ -192,8 +200,15 @@ class SqliteAdapter implements DatabaseAdapter {
     if (!cols.some((c) => c.name === 'team_code')) {
       this.db.exec('ALTER TABLE participants ADD COLUMN team_code TEXT;');
     }
+    if (!cols.some((c) => c.name === 'has_left')) {
+      this.db.exec('ALTER TABLE participants ADD COLUMN has_left INTEGER NOT NULL DEFAULT 0;');
+    }
+    if (!cols.some((c) => c.name === 'left_at')) {
+      this.db.exec('ALTER TABLE participants ADD COLUMN left_at TEXT;');
+    }
+    this.db.exec('DROP INDEX IF EXISTS idx_participants_quiz_team_slot;');
     this.db.exec(
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);'
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot_active ON participants(quiz_id, LOWER(team_name), team_slot) WHERE has_left = 0;'
     );
   }
 
@@ -285,6 +300,7 @@ class PostgresAdapter implements DatabaseAdapter {
         question_deadline_at TIMESTAMPTZ,
         remaining_seconds_on_pause DOUBLE PRECISION,
         leaderboard_approved BOOLEAN NOT NULL DEFAULT TRUE,
+        participants_visible BOOLEAN NOT NULL DEFAULT FALSE,
         scoring_config JSONB NOT NULL,
         created_by UUID REFERENCES admins(id) ON DELETE SET NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -323,13 +339,18 @@ class PostgresAdapter implements DatabaseAdapter {
         current_rank INTEGER NOT NULL DEFAULT 0,
         previous_rank INTEGER NOT NULL DEFAULT 0,
         is_connected BOOLEAN NOT NULL DEFAULT TRUE,
+        has_left BOOLEAN NOT NULL DEFAULT FALSE,
         joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        left_at TIMESTAMPTZ
       );
 
+      ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS participants_visible BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE participants DROP CONSTRAINT IF EXISTS participants_quiz_id_team_name_key;
       ALTER TABLE participants ADD COLUMN IF NOT EXISTS team_slot INTEGER NOT NULL DEFAULT 1;
       ALTER TABLE participants ADD COLUMN IF NOT EXISTS team_code VARCHAR(16);
+      ALTER TABLE participants ADD COLUMN IF NOT EXISTS has_left BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE participants ADD COLUMN IF NOT EXISTS left_at TIMESTAMPTZ;
 
       CREATE TABLE IF NOT EXISTS submissions (
         id UUID PRIMARY KEY,
@@ -348,7 +369,8 @@ class PostgresAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
       CREATE INDEX IF NOT EXISTS idx_participants_quiz_score ON participants(quiz_id, total_score DESC, total_abs_diff ASC);
       DROP INDEX IF EXISTS idx_participants_quiz_team_lower;
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot ON participants(quiz_id, LOWER(team_name), team_slot);
+      DROP INDEX IF EXISTS idx_participants_quiz_team_slot;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_slot_active ON participants(quiz_id, LOWER(team_name), team_slot) WHERE has_left = FALSE;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_quiz_team_lower ON participants(quiz_id, LOWER(team_name));
       CREATE INDEX IF NOT EXISTS idx_submissions_question ON submissions(question_id);
       CREATE INDEX IF NOT EXISTS idx_submissions_participant ON submissions(participant_id);

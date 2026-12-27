@@ -4,6 +4,7 @@ import { io, Socket } from 'socket.io-client';
 import { Award, CheckCircle2, Radio, Sparkles, Tv, Users } from 'lucide-react';
 import { CountdownRing } from '../components/CountdownRing';
 import { LeaderboardView } from '../components/LeaderboardView';
+import { ParticipantsRosterView } from '../components/ParticipantsRosterView';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { apiRequest, WS_BASE } from '../lib/api';
 import { RoomState } from '../types';
@@ -338,6 +339,12 @@ export function DisplayPage() {
           <LeaderboardView entries={leaderboard} />
         </div>
       )}
+
+      {/* Admin-Triggered Participants Roster */}
+      {(quiz.status === 'participants' || quiz.participantsVisible) &&
+        quiz.status !== 'leaderboard' && (
+          <ParticipantsRosterView entries={roomState.participantsRoster || []} />
+        )}
     </div>
   );
 }

@@ -46,7 +46,7 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     }
 
     const existingTeam = await db.query<ParticipantRecord>(
-      'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2) ORDER BY team_slot ASC',
+      'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2) AND NOT has_left ORDER BY team_slot ASC',
       [quiz.id, teamName.trim()]
     );
 
@@ -243,16 +243,21 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
     if (req.auth?.role !== 'participant') return;
     const { participantId, quizId } = req.auth;
 
-    const pRes = await db.query<ParticipantRecord>('SELECT * FROM participants WHERE id = $1', [
-      participantId,
-    ]);
+    const pRes = await db.query<ParticipantRecord>(
+      'SELECT * FROM participants WHERE id = $1 AND NOT has_left',
+      [participantId]
+    );
     if (pRes.rows.length > 0) {
       const leaving = pRes.rows[0];
-      await db.query('DELETE FROM participants WHERE id = $1', [participantId]);
+      const now = new Date().toISOString();
+      await db.query(
+        'UPDATE participants SET has_left = $1, is_connected = $2, left_at = $3 WHERE id = $4',
+        [true, false, now, participantId]
+      );
 
       if (leaving.team_type === 'duo') {
         const remaining = await db.query<ParticipantRecord>(
-          'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2)',
+          'SELECT * FROM participants WHERE quiz_id = $1 AND LOWER(team_name) = LOWER($2) AND NOT has_left',
           [quizId, leaving.team_name]
         );
         for (const r of remaining.rows) {
@@ -264,7 +269,13 @@ export function createParticipantRoutes(db: DatabaseAdapter, engine: QuizEngine)
       }
 
       const quiz = await engine.getQuizById(quizId);
-      if (quiz && (quiz.status === 'lobby' || quiz.status === 'draft')) {
+      if (
+        quiz &&
+        (quiz.status === 'lobby' ||
+          quiz.status === 'draft' ||
+          quiz.status === 'participants' ||
+          quiz.participants_visible)
+      ) {
         await engine.broadcastRoomState(quizId);
       } else {
         engine.scheduleCountsBroadcast(quizId);

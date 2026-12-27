@@ -19,9 +19,11 @@ import {
   Square,
   Trash2,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { CountdownRing } from '../components/CountdownRing';
 import { LeaderboardView } from '../components/LeaderboardView';
+import { ParticipantsRosterView } from '../components/ParticipantsRosterView';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { apiRequest, getExportUrl, WS_BASE } from '../lib/api';
 import {
@@ -66,9 +68,9 @@ export function AdminPage() {
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [questions, setQuestions] = useState<AdminQuestion[]>([]);
   const [submissions, setSubmissions] = useState<AdminSubmissionRow[]>([]);
-  const [activeTab, setActiveTab] = useState<'control' | 'questions' | 'scoring' | 'leaderboard'>(
-    'control'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'control' | 'questions' | 'participants' | 'scoring' | 'leaderboard'
+  >('control');
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -555,6 +557,11 @@ export function AdminPage() {
           [
             { id: 'control', label: 'Live Control Room', icon: Play },
             { id: 'questions', label: `Questions (${questions.length})`, icon: CheckSquare },
+            {
+              id: 'participants',
+              label: `Participants (${roomState?.totalParticipants ?? 0})`,
+              icon: Users,
+            },
             { id: 'scoring', label: 'Scoring Engine', icon: Settings },
             { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
           ] as const
@@ -666,6 +673,21 @@ export function AdminPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#8DABCF]/40 px-3.5 py-2 text-xs font-bold hover:border-[#FF69AF] cursor-pointer"
                   >
                     Hide Leaderboard
+                  </button>
+                )}
+                <button
+                  onClick={() => runLifecycle('show-participants')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#8DABCF]/20 px-3.5 py-2 text-xs font-bold text-[#1c2030] dark:text-[#F8E9D9] hover:bg-[#8DABCF]/30 cursor-pointer"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Show Participants
+                </button>
+                {(quiz.participantsVisible || quiz.status === 'participants') && (
+                  <button
+                    onClick={() => runLifecycle('hide-participants')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#8DABCF]/40 px-3.5 py-2 text-xs font-bold hover:border-[#FF69AF] cursor-pointer"
+                  >
+                    Hide Participants
                   </button>
                 )}
                 <button
@@ -935,7 +957,12 @@ export function AdminPage() {
         </div>
       )}
 
-      {/* TAB 3: SCORING ENGINE CONFIG */}
+      {/* TAB 3: PARTICIPANTS ROSTER */}
+      {activeTab === 'participants' && roomState && (
+        <ParticipantsRosterView entries={roomState.participantsRoster || []} showTeamCodes />
+      )}
+
+      {/* TAB 4: SCORING ENGINE CONFIG */}
       {activeTab === 'scoring' && scoringDraft && (
         <form
           onSubmit={handleSaveScoring}

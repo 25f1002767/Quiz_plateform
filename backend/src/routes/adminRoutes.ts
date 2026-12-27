@@ -383,6 +383,8 @@ export function createAdminRoutes(db: DatabaseAdapter, engine: QuizEngine): Rout
   router.post('/quizzes/:id/reveal', lifecycleAction((id) => engine.revealAnswer(id)));
   router.post('/quizzes/:id/show-leaderboard', lifecycleAction((id) => engine.showLeaderboard(id)));
   router.post('/quizzes/:id/hide-leaderboard', lifecycleAction((id) => engine.hideLeaderboard(id)));
+  router.post('/quizzes/:id/show-participants', lifecycleAction((id) => engine.showParticipants(id)));
+  router.post('/quizzes/:id/hide-participants', lifecycleAction((id) => engine.hideParticipants(id)));
   router.post('/quizzes/:id/next', lifecycleAction((id) => engine.nextQuestion(id)));
   router.post('/quizzes/:id/end', lifecycleAction((id) => engine.endQuiz(id)));
 

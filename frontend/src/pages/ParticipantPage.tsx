@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { CountdownRing } from '../components/CountdownRing';
 import { LeaderboardView } from '../components/LeaderboardView';
+import { ParticipantsRosterView } from '../components/ParticipantsRosterView';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { apiRequest, WS_BASE } from '../lib/api';
 import {
@@ -706,6 +707,12 @@ export function ParticipantPage() {
           </div>
         </div>
       )}
+
+      {/* Admin-Triggered Participants Roster */}
+      {(quiz.status === 'participants' || quiz.participantsVisible) &&
+        (roomState.participantsRoster?.length ?? 0) > 0 && (
+          <ParticipantsRosterView entries={roomState.participantsRoster || []} />
+        )}
 
       {/* Leaderboard Section (Only shown when Admin approves or triggers Show Leaderboard) */}
       {(quiz.leaderboardApproved || quiz.status === 'leaderboard' || quiz.status === 'ended') &&
