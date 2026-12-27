@@ -70,6 +70,7 @@ export function AdminPage() {
     'control'
   );
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Create Quiz Form
   const [showCreateQuiz, setShowCreateQuiz] = useState(false);
@@ -293,6 +294,9 @@ export function AdminPage() {
         }),
       });
       setQPrompt('');
+      setQCorrect('');
+      setActionSuccess('Question added!');
+      setTimeout(() => setActionSuccess(null), 2500);
       await loadQuizDetail(selectedQuizId);
     } catch (err: any) {
       setActionError(err.message || 'Failed to add question.');
@@ -301,31 +305,49 @@ export function AdminPage() {
 
   const handleDeleteQuestion = async (questionId: string) => {
     if (!token || !selectedQuizId) return;
-    await apiRequest(`/api/admin/quizzes/${selectedQuizId}/questions/${questionId}`, {
-      method: 'DELETE',
-      token,
-    });
-    await loadQuizDetail(selectedQuizId);
+    setActionError(null);
+    try {
+      await apiRequest(`/api/admin/quizzes/${selectedQuizId}/questions/${questionId}`, {
+        method: 'DELETE',
+        token,
+      });
+      await loadQuizDetail(selectedQuizId);
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to delete question.');
+    }
   };
 
   const handleSaveScoring = async (e: FormEvent) => {
     e.preventDefault();
     if (!token || !selectedQuizId || !scoringDraft) return;
-    await apiRequest(`/api/admin/quizzes/${selectedQuizId}`, {
-      method: 'PATCH',
-      token,
-      body: JSON.stringify({ scoringConfig: scoringDraft }),
-    });
-    await loadQuizDetail(selectedQuizId);
+    setActionError(null);
+    try {
+      const data = await apiRequest<{ state: RoomState }>(`/api/admin/quizzes/${selectedQuizId}`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({ scoringConfig: scoringDraft }),
+      });
+      setRoomState(data.state);
+      setActionSuccess('Scoring formula saved!');
+      setTimeout(() => setActionSuccess(null), 2500);
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to save scoring formula.');
+    }
   };
 
   const handleToggleLeaderboardApproval = async () => {
     if (!token || !selectedQuizId || !roomState) return;
-    await apiRequest(`/api/admin/quizzes/${selectedQuizId}`, {
-      method: 'PATCH',
-      token,
-      body: JSON.stringify({ leaderboardApproved: !roomState.quiz.leaderboardApproved }),
-    });
+    setActionError(null);
+    try {
+      const data = await apiRequest<{ state: RoomState }>(`/api/admin/quizzes/${selectedQuizId}`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({ leaderboardApproved: !roomState.quiz.leaderboardApproved }),
+      });
+      setRoomState(data.state);
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to update leaderboard visibility.');
+    }
   };
 
   const handleExportCsv = async () => {
@@ -518,6 +540,12 @@ export function AdminPage() {
       {actionError && (
         <div className="rounded-xl border border-[#FF69AF]/50 bg-[#FF69AF]/15 px-4 py-2.5 text-sm font-medium text-[#FF69AF]">
           {actionError}
+        </div>
+      )}
+
+      {actionSuccess && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-medium text-emerald-500">
+          {actionSuccess}
         </div>
       )}
 

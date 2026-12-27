@@ -61,24 +61,24 @@ export function Navbar({ theme, toggleTheme, minimal = false }: NavbarProps) {
 
         <div className="flex items-center gap-2 sm:gap-3">
           {!minimal && (
-            <nav className="hidden sm:flex items-center gap-1 rounded-2xl border border-[#8DABCF]/20 bg-[#F8E9D9]/50 dark:bg-[#252a3f]/70 p-1">
+            <nav className="flex items-center gap-1 rounded-2xl border border-[#8DABCF]/20 bg-[#F8E9D9]/50 dark:bg-[#252a3f]/70 p-1">
               <Link to="/" className={navLinkClass(location.pathname === '/' || location.pathname === '/play')}>
                 <Compass className="h-4 w-4" />
-                Join
+                <span className="hidden sm:inline">Join</span>
               </Link>
               <Link
                 to="/display"
                 className={navLinkClass(location.pathname.startsWith('/display'))}
               >
                 <Tv className="h-4 w-4" />
-                Display
+                <span className="hidden sm:inline">Display</span>
               </Link>
               <Link
                 to="/admin"
                 className={navLinkClass(location.pathname.startsWith('/admin'))}
               >
                 <SlidersHorizontal className="h-4 w-4" />
-                Admin
+                <span className="hidden sm:inline">Admin</span>
               </Link>
             </nav>
           )}

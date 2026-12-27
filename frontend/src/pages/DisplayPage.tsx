@@ -139,7 +139,23 @@ export function DisplayPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <form onSubmit={handleSwitchRoom} className="hidden md:flex items-center gap-1.5">
+            <input
+              type="text"
+              value={inputCode}
+              onChange={(e) => setInputCode(e.target.value.toUpperCase())}
+              placeholder="Room Code"
+              className="w-28 rounded-xl border border-[#8DABCF]/30 bg-[#F8E9D9]/40 dark:bg-[#1c2030] px-2.5 py-1.5 font-mono text-xs font-bold uppercase focus:border-[#FF69AF] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-xl border border-[#8DABCF]/30 px-2.5 py-1.5 text-xs font-semibold text-[#8DABCF] hover:border-[#FF69AF] hover:text-[#FF69AF] cursor-pointer"
+            >
+              Switch
+            </button>
+          </form>
+
           <div className="rounded-xl border border-[#8DABCF]/30 bg-[#F8E9D9]/50 dark:bg-[#1c2030] px-4 py-2 text-center">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8DABCF]">
               Room Code
